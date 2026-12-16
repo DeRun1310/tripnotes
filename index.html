@@ -1,800 +1,2342 @@
 <!DOCTYPE html>
-<html lang="uk">
+<html lang="uk" class="light">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Нотатки витрат</title>
-  <style>
-    :root {
-      --bg: #f3f5f8;
-      --surface: #ffffff;
-      --surface-2: #f8fafc;
-      --line: #e2e8f0;
-      --text: #0f172a;
-      --muted: #64748b;
-      --accent: #2563eb;
-      --accent-soft: #eff6ff;
-      --ok: #15803d;
-      --ok-bg: #dcfce7;
-      --bad: #b91c1c;
-      --bad-bg: #fee2e2;
-      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
-      --radius: 14px;
-    }
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Нотатки витрат • Калькулятор рейсу</title>
+    <style>
+        /* =========================================================
+           1. БАЗОВІ ЗМІННІ ТА ТЕМИ (100% АВТОНОМНИЙ CSS)
+           ========================================================= */
+        :root {
+            --bg-page: #f4f4f6;
+            --bg-card: #ffffff;
+            --bg-subcard: #f8f9fa;
+            --bg-input: #ffffff;
+            --bg-pill: #f1f2f4;
+            --text-main: #18181b;
+            --text-secondary: #52525b;
+            --text-muted: #71717a;
+            --border-color: #e4e4e7;
+            --border-strong: #d4d4d8;
+            --accent: #f97316;
+            --accent-hover: #ea580c;
+            --accent-soft: #fff7ed;
+            --accent-border: #fed7aa;
+            --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
+            --shadow-md: 0 10px 25px -5px rgba(0, 0, 0, 0.12);
+            --note-line: rgba(0, 0, 0, 0.055);
+            --radius-xl: 20px;
+            --radius-lg: 14px;
+            --radius-md: 10px;
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
 
-    body.dark {
-      --bg: #0f172a;
-      --surface: #1e293b;
-      --surface-2: #0f172a;
-      --line: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #3b82f6;
-      --accent-soft: rgba(59, 130, 246, 0.16);
-      --ok: #4ade80;
-      --ok-bg: rgba(74, 222, 128, 0.14);
-      --bad: #f87171;
-      --bad-bg: rgba(248, 113, 113, 0.14);
-      --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
-    }
+        html.dark {
+            --bg-page: #0f0f11;
+            --bg-card: #1c1c1e;
+            --bg-subcard: #141416;
+            --bg-input: #242427;
+            --bg-pill: #27272a;
+            --text-main: #f4f4f5;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+            --border-color: #2c2c30;
+            --border-strong: #3f3f46;
+            --accent: #fb923c;
+            --accent-hover: #f97316;
+            --accent-soft: rgba(249, 115, 22, 0.15);
+            --accent-border: rgba(249, 115, 22, 0.35);
+            --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+            --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.6);
+            --note-line: rgba(255, 255, 255, 0.06);
+        }
 
-    * { box-sizing: border-box; }
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
 
-    body {
-      margin: 0;
-      padding: 12px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.4;
-    }
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-sans);
+            background-color: var(--bg-page);
+            color: var(--text-main);
+            line-height: 1.4;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
 
-    .app {
-      max-width: 720px;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
+        button, input, textarea, select {
+            font-family: inherit;
+            color: inherit;
+        }
 
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 12px;
-      box-shadow: var(--shadow);
-    }
+        button {
+            cursor: pointer;
+            border: none;
+            background: none;
+        }
 
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
+        .hidden {
+            display: none !important;
+        }
 
-    .title-input {
-      font-size: 18px;
-      font-weight: 700;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text);
-      padding: 4px 6px;
-      border-radius: 8px;
-      min-width: 180px;
-      flex: 1;
-    }
+        /* =========================================================
+           2. ОСНОВНИЙ КОНТЕЙНЕР ТА ВЕРХНЯ ПАНЕЛЬ
+           ========================================================= */
+        .app-container {
+            max-width: 720px;
+            margin: 0 auto;
+            padding: 12px 12px 48px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
 
-    .title-input:focus {
-      outline: none;
-      border-color: var(--accent);
-      background: var(--surface-2);
-    }
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 4px 2px;
+        }
 
-    .actions {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
+        .brand-box {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
 
-    button {
-      border: 1px solid var(--line);
-      background: var(--surface-2);
-      color: var(--text);
-      border-radius: 10px;
-      padding: 7px 10px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-    }
+        .brand-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #f97316, #ea580c);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            box-shadow: 0 3px 10px rgba(249, 115, 22, 0.3);
+        }
 
-    button.primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-    }
+        .brand-titles {
+            min-width: 0;
+        }
 
-    .trip-grid {
-      display: grid;
-      grid-template-columns: 1fr 1.1fr 1fr;
-      gap: 8px;
-      margin-top: 10px;
-    }
+        .brand-titles h1 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
 
-    .field label {
-      display: block;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--muted);
-      margin-bottom: 3px;
-      text-transform: uppercase;
-    }
+        .save-status {
+            margin: 1px 0 0;
+            font-size: 11px;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
 
-    .field input {
-      width: 100%;
-      padding: 7px 8px;
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 13px;
-    }
+        .toolbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
 
-    .tabs {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 6px;
-      margin-bottom: 10px;
-    }
+        .icon-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            height: 38px;
+            min-width: 38px;
+            padding: 0 10px;
+            border-radius: 12px;
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            font-size: 12px;
+            font-weight: 600;
+            box-shadow: var(--shadow-sm);
+            transition: transform 0.1s ease, border-color 0.15s ease;
+        }
 
-    .tab-btn {
-      padding: 8px 4px;
-      text-align: center;
-      font-size: 12px;
-      border-radius: 10px;
-    }
+        .icon-btn:active {
+            transform: scale(0.95);
+        }
 
-    .tab-btn.active {
-      background: var(--accent-soft);
-      border-color: var(--accent);
-      color: var(--accent);
-    }
+        .icon-btn.active-outline {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
 
-    .tab-pane { display: none; }
-    .tab-pane.active { display: block; }
+        .icon-btn-label {
+            display: none;
+        }
 
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-top: 8px;
-    }
+        @media (min-width: 540px) {
+            .icon-btn-label {
+                display: inline;
+            }
+        }
 
-    .stat {
-      background: var(--surface-2);
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 8px;
-    }
+        /* =========================================================
+           3. КАРТКИ ПІДСУМКІВ ПО ВАЛЮТАХ ТА ПІДГРУПАХ
+           ========================================================= */
+        .summary-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
 
-    .stat .k { font-size: 11px; color: var(--muted); }
-    .stat .v { font-size: 15px; font-weight: 700; margin-top: 2px; }
-    .ok { color: var(--ok); }
-    .bad { color: var(--bad); }
+        @media (min-width: 560px) {
+            .summary-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
 
-    .summary-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-    }
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-xl);
+            padding: 14px;
+            box-shadow: var(--shadow-sm);
+        }
 
-    .summary-table th, .summary-table td {
-      padding: 7px 6px;
-      border-bottom: 1px solid var(--line);
-      text-align: right;
-    }
+        .summary-card {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
 
-    .summary-table th:first-child, .summary-table td:first-child {
-      text-align: left;
-      font-weight: 600;
-    }
+        .summary-card-header {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 8px;
+        }
 
-    .quick-bar {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-bottom: 8px;
-    }
+        .currency-badge {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            padding: 3px 8px;
+            border-radius: 7px;
+            background-color: var(--bg-pill);
+            color: var(--text-secondary);
+        }
 
-    textarea {
-      width: 100%;
-      min-height: 150px;
-      padding: 10px;
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 15px;
-      line-height: 1.5;
-      resize: vertical;
-    }
+        .summary-total-val {
+            font-family: var(--font-mono);
+            font-size: 22px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: var(--text-main);
+        }
 
-    .subgroups-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 8px;
-      margin-top: 10px;
-    }
+        .group-rows {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding-top: 8px;
+            border-top: 1px solid var(--border-color);
+        }
 
-    .sub-card {
-      background: var(--surface-2);
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 8px 10px;
-      cursor: pointer;
-    }
+        .group-row-btn {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 10px;
+            border-radius: 11px;
+            font-size: 12.5px;
+            font-weight: 600;
+            border: 1px solid transparent;
+            text-align: left;
+            transition: transform 0.1s ease;
+        }
 
-    .sub-card.active {
-      border-color: var(--accent);
-      background: var(--accent-soft);
-    }
+        .group-row-btn:active {
+            transform: scale(0.985);
+        }
 
-    .parsed-list {
-      margin-top: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
+        .group-row-btn.is-filtered {
+            box-shadow: 0 0 0 2px var(--accent);
+        }
 
-    .parsed-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 9px;
-      border-radius: 9px;
-      background: var(--surface-2);
-      border: 1px solid var(--line);
-      font-size: 13px;
-    }
+        .group-row-left {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            min-width: 0;
+        }
 
-    .badge {
-      font-size: 11px;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-weight: 600;
-    }
+        .group-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
 
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.5);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 14px;
-      z-index: 50;
-    }
+        .group-name-text {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
 
-    .modal-backdrop.open { display: flex; }
+        .group-amount-text {
+            font-family: var(--font-mono);
+            font-weight: 700;
+            flex-shrink: 0;
+        }
 
-    .modal {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 14px;
-      width: 100%;
-      max-width: 460px;
-    }
+        /* Кольорові палітри підгруп */
+        .tone-amber { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+        .tone-amber .group-dot { background: #f59e0b; }
+        html.dark .tone-amber { background: rgba(120, 53, 15, 0.32); color: #fcd34d; border-color: rgba(180, 83, 9, 0.45); }
 
-    .status-note {
-      font-size: 11px;
-      color: var(--muted);
-      margin-top: 4px;
-    }
-  </style>
+        .tone-blue { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+        .tone-blue .group-dot { background: #3b82f6; }
+        html.dark .tone-blue { background: rgba(30, 58, 138, 0.32); color: #93c5fd; border-color: rgba(29, 78, 216, 0.45); }
+
+        .tone-emerald { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+        .tone-emerald .group-dot { background: #10b981; }
+        html.dark .tone-emerald { background: rgba(6, 78, 59, 0.32); color: #6ee7b7; border-color: rgba(4, 120, 87, 0.45); }
+
+        .tone-purple { background: #faf5ff; color: #7e22ce; border-color: #e9d5ff; }
+        .tone-purple .group-dot { background: #a855f7; }
+        html.dark .tone-purple { background: rgba(88, 28, 135, 0.32); color: #d8b4fe; border-color: rgba(126, 34, 206, 0.45); }
+
+        .tone-rose { background: #fff1f2; color: #be123c; border-color: #fecdd3; }
+        .tone-rose .group-dot { background: #f43f5e; }
+        html.dark .tone-rose { background: rgba(136, 19, 55, 0.32); color: #fda4af; border-color: rgba(190, 18, 60, 0.45); }
+
+        .empty-summary {
+            grid-column: 1 / -1;
+            border: 1px dashed var(--border-strong);
+            border-radius: var(--radius-xl);
+            padding: 18px 14px;
+            text-align: center;
+            font-size: 13px;
+            color: var(--text-muted);
+            background-color: var(--bg-card);
+        }
+
+        /* =========================================================
+           4. БЛОК «ОТРИМАНО НА РЕЙС» ТА ВКЛАДКИ ЗАЛИШКУ
+           ========================================================= */
+        .section-header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .section-title {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-secondary);
+            margin: 0;
+        }
+
+        .section-hint {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .cash-tabs-bar {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 4px;
+            padding: 4px;
+            border-radius: 14px;
+            background-color: var(--bg-subcard);
+            border: 1px solid var(--border-color);
+            margin-bottom: 10px;
+        }
+
+        .cash-tab-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 1px;
+            padding: 7px 4px;
+            border-radius: 10px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        @media (min-width: 460px) {
+            .cash-tab-btn {
+                flex-direction: row;
+                gap: 4px;
+                font-size: 12px;
+            }
+        }
+
+        .cash-tab-btn .tab-sym {
+            font-size: 10.5px;
+            opacity: 0.8;
+        }
+
+        .cash-tab-btn.active {
+            background-color: var(--bg-card);
+            color: var(--text-main);
+            font-weight: 700;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .cash-tab-btn.active-balance {
+            background-color: var(--accent);
+            color: #ffffff;
+            font-weight: 700;
+            box-shadow: 0 2px 8px rgba(249, 115, 22, 0.35);
+        }
+
+        /* Вкладки панелей (гарантоване приховування без зовнішнього CSS) */
+        .tab-pane {
+            display: none;
+        }
+
+        .tab-pane.active {
+            display: block;
+        }
+
+        .cash-single-box {
+            background-color: var(--bg-subcard);
+            border: 1px solid var(--border-color);
+            border-radius: 15px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .cash-input-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .cash-input-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-main);
+        }
+
+        .cash-input-wrap {
+            position: relative;
+            flex: 1 1 170px;
+            max-width: 220px;
+            margin-left: auto;
+        }
+
+        .cash-input {
+            width: 100%;
+            height: 40px;
+            padding: 0 30px 0 12px;
+            border-radius: 11px;
+            background-color: var(--bg-input);
+            border: 1.5px solid var(--border-strong);
+            font-family: var(--font-mono);
+            font-size: 16px;
+            font-weight: 700;
+            text-align: right;
+            color: var(--text-main);
+            outline: none;
+        }
+
+        .cash-input::placeholder {
+            font-family: var(--font-sans);
+            font-size: 12px;
+            font-weight: 400;
+            color: var(--text-muted);
+        }
+
+        .cash-input:focus {
+            border-color: var(--accent);
+        }
+
+        .cash-input-suffix {
+            position: absolute;
+            right: 11px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+
+        .cash-metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .metric-box {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 11px;
+            padding: 8px 10px;
+            min-width: 0;
+        }
+
+        .metric-label {
+            font-size: 10.5px;
+            color: var(--text-muted);
+            margin-bottom: 2px;
+        }
+
+        .metric-val {
+            font-family: var(--font-mono);
+            font-size: 14px;
+            font-weight: 800;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .val-positive { color: #059669; }
+        html.dark .val-positive { color: #34d399; }
+        .val-negative { color: #dc2626; }
+        html.dark .val-negative { color: #f87171; }
+
+        /* Зведена таблиця залишків по 4 валютах */
+        .balance-list {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+
+        .balance-row {
+            display: grid;
+            grid-template-columns: 1.15fr 1fr 1fr 1.15fr;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 10px;
+            border-radius: 13px;
+            background-color: var(--bg-subcard);
+            border: 1px solid var(--border-color);
+            cursor: pointer;
+            transition: transform 0.1s ease;
+        }
+
+        .balance-row:active {
+            transform: scale(0.99);
+        }
+
+        .balance-row.is-dimmed {
+            opacity: 0.65;
+        }
+
+        .bal-curr-cell {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            min-width: 0;
+        }
+
+        .bal-sym-box {
+            width: 26px;
+            height: 26px;
+            border-radius: 8px;
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .bal-curr-name {
+            font-size: 12.5px;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .bal-num-col {
+            text-align: right;
+            min-width: 0;
+        }
+
+        .bal-sub-lbl {
+            font-size: 9.5px;
+            color: var(--text-muted);
+            line-height: 1.1;
+        }
+
+        .bal-sub-num {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .bal-rem-pill {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 9px;
+            font-family: var(--font-mono);
+            font-size: 12px;
+            font-weight: 800;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-card);
+            color: var(--text-main);
+        }
+
+        .bal-rem-pill.pos {
+            background-color: #ecfdf5;
+            border-color: #a7f3d0;
+            color: #047857;
+        }
+        html.dark .bal-rem-pill.pos {
+            background-color: rgba(6, 78, 59, 0.45);
+            border-color: rgba(16, 185, 129, 0.4);
+            color: #6ee7b7;
+        }
+
+        .bal-rem-pill.neg {
+            background-color: #fef2f2;
+            border-color: #fecaca;
+            color: #b91c1c;
+        }
+        html.dark .bal-rem-pill.neg {
+            background-color: rgba(127, 29, 29, 0.45);
+            border-color: rgba(248, 113, 113, 0.4);
+            color: #fca5a5;
+        }
+
+        /* =========================================================
+           5. КАРТКА НОТАТКИ SAMSUNG NOTES + ПАНЕЛЬ РЕЙСУ
+           ========================================================= */
+        .note-card {
+            padding: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .note-header-area {
+            padding: 14px 14px 10px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .note-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .note-title-input {
+            width: 100%;
+            border: none;
+            background: transparent;
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--text-main);
+            outline: none;
+            padding: 0;
+        }
+
+        .records-badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background-color: var(--bg-pill);
+            color: var(--text-secondary);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        /* 3-колонкова панель рейсу: Виїзд | Номер авто | Приїзд */
+        .trip-meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1.05fr 1fr;
+            gap: 6px;
+            padding: 8px;
+            border-radius: 14px;
+            background-color: var(--bg-subcard);
+            border: 1px solid var(--border-color);
+        }
+
+        .trip-field {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            min-width: 0;
+        }
+
+        .trip-field.center {
+            align-items: center;
+            border-left: 1px solid var(--border-color);
+            border-right: 1px solid var(--border-color);
+            padding: 0 6px;
+        }
+
+        .trip-field.right {
+            align-items: flex-end;
+        }
+
+        .trip-label {
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+        }
+
+        .trip-field.center .trip-label {
+            color: var(--accent);
+        }
+
+        .trip-date-input {
+            width: 100%;
+            border: none;
+            background: transparent;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-main);
+            outline: none;
+            padding: 2px 0;
+        }
+
+        .trip-field.right .trip-date-input {
+            text-align: right;
+        }
+
+        .trip-vehicle-input {
+            width: 100%;
+            height: 28px;
+            border-radius: 8px;
+            border: 1px solid var(--border-strong);
+            background-color: var(--bg-input);
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            font-weight: 800;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-main);
+            outline: none;
+            padding: 0 4px;
+        }
+
+        .trip-vehicle-input:focus {
+            border-color: var(--accent);
+        }
+
+        /* Панель швидкого вводу */
+        .quick-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            overflow-x: auto;
+            padding-bottom: 2px;
+            scrollbar-width: none;
+        }
+
+        .quick-bar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .q-btn {
+            height: 32px;
+            padding: 0 11px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.1s ease;
+        }
+
+        .q-btn:active {
+            transform: scale(0.93);
+        }
+
+        .q-dash { background: var(--bg-pill); color: var(--text-main); }
+        .q-eur { background: #ffedd5; color: #c2410c; }
+        .q-pln { background: #dbeafe; color: #1d4ed8; }
+        .q-uah { background: #d1fae5; color: #047857; }
+        .q-usd { background: #f3e8ff; color: #7e22ce; }
+        .q-tag { background: var(--bg-pill); color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+
+        html.dark .q-eur { background: rgba(154, 52, 18, 0.45); color: #fdba74; }
+        html.dark .q-pln { background: rgba(30, 64, 175, 0.45); color: #93c5fd; }
+        html.dark .q-uah { background: rgba(6, 95, 70, 0.45); color: #6ee7b7; }
+        html.dark .q-usd { background: rgba(107, 33, 168, 0.45); color: #d8b4fe; }
+
+        /* Лінійоване поле нотатки */
+        .note-textarea {
+            width: 100%;
+            min-height: 230px;
+            padding: 6px 14px 16px;
+            border: none;
+            outline: none;
+            resize: vertical;
+            background-color: transparent;
+            font-size: 16px;
+            line-height: 32px;
+            color: var(--text-main);
+            background-image: linear-gradient(to bottom, transparent 31px, var(--note-line) 31px, var(--note-line) 32px);
+            background-size: 100% 32px;
+            background-position: 0 6px;
+        }
+
+        /* =========================================================
+           6. ПАНЕЛЬ РОЗПІЗНАНИХ РЯДКІВ (ІНСПЕКТОР)
+           ========================================================= */
+        .inspector-box {
+            background-color: var(--bg-subcard);
+            border-top: 1px solid var(--border-color);
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .inspector-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .inspector-label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text-secondary);
+        }
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #10b981;
+        }
+
+        .filter-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background-color: var(--accent-soft);
+            border: 1px solid var(--accent-border);
+            color: var(--accent);
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .parsed-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 240px;
+            overflow-y: auto;
+        }
+
+        .parsed-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 10px;
+            border-radius: 11px;
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            font-size: 12.5px;
+        }
+
+        .parsed-item-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .parsed-tag {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            flex-shrink: 0;
+        }
+
+        .parsed-text {
+            font-weight: 500;
+            color: var(--text-main);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .parsed-val {
+            font-family: var(--font-mono);
+            font-weight: 800;
+            color: var(--text-main);
+            flex-shrink: 0;
+        }
+
+        /* =========================================================
+           7. МОДАЛЬНІ ВІКНА ТА ПОВІДОМЛЕННЯ (TOAST)
+           ========================================================= */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            background-color: rgba(0, 0, 0, 0.55);
+            display: none;
+            align-items: flex-end;
+            justify-content: center;
+            padding: 12px;
+        }
+
+        @media (min-width: 540px) {
+            .modal-backdrop {
+                align-items: center;
+            }
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 480px;
+            max-height: 86vh;
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 22px;
+            box-shadow: var(--shadow-md);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .modal-header {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .modal-header h2 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 800;
+        }
+
+        .modal-body {
+            padding: 14px 16px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .modal-footer {
+            padding: 12px 16px;
+            border-top: 1px solid var(--border-color);
+            background-color: var(--bg-subcard);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 9px 11px;
+            border-radius: 10px;
+            border: 1px solid var(--border-strong);
+            background-color: var(--bg-input);
+            font-size: 13px;
+            color: var(--text-main);
+            outline: none;
+        }
+
+        .form-input:focus {
+            border-color: var(--accent);
+        }
+
+        .btn-primary {
+            padding: 10px 16px;
+            border-radius: 11px;
+            background-color: var(--accent);
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .btn-primary:active {
+            background-color: var(--accent-hover);
+        }
+
+        .btn-secondary {
+            padding: 10px 14px;
+            border-radius: 11px;
+            background-color: var(--bg-pill);
+            color: var(--text-main);
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .btn-danger {
+            padding: 10px 16px;
+            border-radius: 11px;
+            background-color: #dc2626;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .checkbox-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            cursor: pointer;
+        }
+
+        .toast-banner {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            z-index: 60;
+            background-color: #18181b;
+            color: #ffffff;
+            padding: 10px 18px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 600;
+            box-shadow: var(--shadow-md);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            white-space: nowrap;
+        }
+
+        html.dark .toast-banner {
+            background-color: #f4f4f5;
+            color: #18181b;
+        }
+
+        .toast-banner.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
 </head>
 <body>
-  <div class="app">
-    <div class="card">
-      <div class="topbar">
-        <input id="noteTitle" class="title-input" type="text" value="Поїздка • Витрати" />
-        <div class="actions">
-          <button id="btnGroups" type="button">Групи</button>
-          <button id="btnCopy" class="primary" type="button">Звіт</button>
-          <button id="btnClear" type="button">Очистити</button>
-          <button id="btnTheme" type="button">Тема</button>
-        </div>
-      </div>
 
-      <div class="trip-grid">
-        <div class="field">
-          <label for="depDate">Виїзд</label>
-          <input id="depDate" type="date" />
-        </div>
-        <div class="field">
-          <label for="carPlate">Номер авто</label>
-          <input id="carPlate" type="text" placeholder="BC1234AA" />
-        </div>
-        <div class="field">
-          <label for="arrDate">Приїзд</label>
-          <input id="arrDate" type="date" />
-        </div>
-      </div>
-      <div id="saveStatus" class="status-note">Автозбереження активне</div>
-    </div>
+    <div class="app-container">
 
-    <div class="card">
-      <div class="tabs">
-        <button class="tab-btn active" data-tab="EUR" type="button">Євро €</button>
-        <button class="tab-btn" data-tab="PLN" type="button">Злотий zł</button>
-        <button class="tab-btn" data-tab="UAH" type="button">Гривня ₴</button>
-        <button class="tab-btn" data-tab="USD" type="button">Долар $</button>
-        <button class="tab-btn" data-tab="ALL" type="button">Залишок ∑</button>
-      </div>
-
-      <div id="pane-EUR" class="tab-pane active">
-        <div class="field">
-          <label for="rec-EUR">Отримано на рейс (€)</label>
-          <input id="rec-EUR" type="text" inputmode="decimal" placeholder="напр. 500 або 300+200" />
-        </div>
-        <div class="stats" id="stats-EUR"></div>
-      </div>
-
-      <div id="pane-PLN" class="tab-pane">
-        <div class="field">
-          <label for="rec-PLN">Отримано на рейс (zł)</label>
-          <input id="rec-PLN" type="text" inputmode="decimal" placeholder="напр. 2000 або 1000+1000" />
-        </div>
-        <div class="stats" id="stats-PLN"></div>
-      </div>
-
-      <div id="pane-UAH" class="tab-pane">
-        <div class="field">
-          <label for="rec-UAH">Отримано на рейс (₴)</label>
-          <input id="rec-UAH" type="text" inputmode="decimal" placeholder="напр. 10000 або 5000+5000" />
-        </div>
-        <div class="stats" id="stats-UAH"></div>
-      </div>
-
-      <div id="pane-USD" class="tab-pane">
-        <div class="field">
-          <label for="rec-USD">Отримано на рейс ($)</label>
-          <input id="rec-USD" type="text" inputmode="decimal" placeholder="напр. 400 або 200+200" />
-        </div>
-        <div class="stats" id="stats-USD"></div>
-      </div>
-
-      <div id="pane-ALL" class="tab-pane">
-        <table class="summary-table">
-          <thead>
-            <tr>
-              <th>Валюта</th>
-              <th>Отримано</th>
-              <th>Витрати</th>
-              <th>Залишок</th>
-            </tr>
-          </thead>
-          <tbody id="summaryBody"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="quick-bar">
-        <button type="button" data-ins="-">-</button>
-        <button type="button" data-ins="€\n">€</button>
-        <button type="button" data-ins="zł\n">zł</button>
-        <button type="button" data-ins="₴\n">₴</button>
-        <button type="button" data-ins="$\n">$</button>
-        <button type="button" data-ins=" #дорога">#дорога</button>
-        <button type="button" data-ins=" #авто">#авто</button>
-      </div>
-      <textarea id="notesInput" placeholder="їда-30€&#10;готель-20€&#10;портові форд-250€&#10;портові мазда - 300€&#10;їда-30zł&#10;заправка-3000₴"></textarea>
-      <div class="subgroups-grid" id="subgroupsGrid"></div>
-      <div class="parsed-list" id="parsedList"></div>
-    </div>
-  </div>
-
-  <div class="modal-backdrop" id="groupsModal">
-    <div class="modal">
-      <h3 style="margin-top:0;">Налаштування підгруп і ключових слів</h3>
-      <div class="field">
-        <label for="g1Name">Підгрупа 1 (назва)</label>
-        <input id="g1Name" type="text" />
-      </div>
-      <div class="field" style="margin-top:8px;">
-        <label for="g1Keys">Ключові слова Підгрупи 1 (через кому)</label>
-        <input id="g1Keys" type="text" />
-      </div>
-      <div class="field" style="margin-top:8px;">
-        <label for="g2Name">Підгрупа 2 (назва)</label>
-        <input id="g2Name" type="text" />
-      </div>
-      <div class="field" style="margin-top:8px;">
-        <label for="g2Keys">Ключові слова Підгрупи 2 (через кому)</label>
-        <input id="g2Keys" type="text" />
-      </div>
-      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
-        <button id="btnCloseModal" type="button">Скасувати</button>
-        <button id="btnSaveGroups" class="primary" type="button">Зберегти</button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    const CURRENCIES = {
-      EUR: { label: 'Євро', sym: '€', after: true },
-      PLN: { label: 'Злотий', sym: 'zł', after: true },
-      UAH: { label: 'Гривня', sym: '₴', after: true },
-      USD: { label: 'Долар', sym: '$', after: false }
-    };
-
-    const DEFAULT_STATE = {
-      title: 'Поїздка • Витрати',
-      depDate: '',
-      carPlate: '',
-      arrDate: '',
-      rawText: 'їда-30€\nготель-20€\nпортові форд-250€\nпортові мазда - 300€\nїда-30zł\nзаправка-3000₴',
-      received: { EUR: '', PLN: '', UAH: '', USD: '' },
-      activeTab: 'EUR',
-      activeFilter: null,
-      dark: false,
-      groups: {
-        g1: { name: 'Дорога / Особисті', keys: ['їда', 'готель', 'таксі', 'кава', 'дорога', '#дорога'] },
-        g2: { name: 'Авто / Портові', keys: ['портові', 'форд', 'мазда', 'авто', 'заправка', 'дп', 'лп', '#авто'] },
-        other: { name: 'Інше', keys: [] }
-      }
-    };
-
-    let state = loadState();
-
-    function loadState() {
-      try {
-        if (location.hash && location.hash.startsWith('#state=')) {
-          const decoded = decodeURIComponent(location.hash.slice(7));
-          return mergeState(JSON.parse(decoded));
-        }
-      } catch (_) {}
-      try {
-        if (window.name && window.name.startsWith('EXP_NOTES_V1:')) {
-          const raw = window.name.slice('EXP_NOTES_V1:'.length);
-          return mergeState(JSON.parse(raw));
-        }
-      } catch (_) {}
-      try {
-        const ls = localStorage.getItem('expense_notes_v1');
-        if (ls) return mergeState(JSON.parse(ls));
-      } catch (_) {}
-      return structuredClone(DEFAULT_STATE);
-    }
-
-    function mergeState(parsed) {
-      return {
-        ...structuredClone(DEFAULT_STATE),
-        ...parsed,
-        received: { ...structuredClone(DEFAULT_STATE.received), ...(parsed.received || {}) },
-        groups: {
-          g1: { ...structuredClone(DEFAULT_STATE.groups.g1), ...(parsed.groups?.g1 || {}) },
-          g2: { ...structuredClone(DEFAULT_STATE.groups.g2), ...(parsed.groups?.g2 || {}) },
-          other: { ...structuredClone(DEFAULT_STATE.groups.other), ...(parsed.groups?.other || {}) }
-        }
-      };
-    }
-
-    function saveState() {
-      try {
-        const serialized = JSON.stringify(state);
-        try { localStorage.setItem('expense_notes_v1', serialized); } catch (_) {}
-        try { window.name = 'EXP_NOTES_V1:' + serialized; } catch (_) {}
-        try {
-          if (serialized.length < 60000) {
-            history.replaceState(null, '', '#state=' + encodeURIComponent(serialized));
-          }
-        } catch (_) {}
-        document.getElementById('saveStatus').textContent = 'Збережено (' + new Date().toLocaleTimeString().slice(0, 5) + ')';
-      } catch (_) {}
-    }
-
-    function evalMathInput(str) {
-      if (!str) return 0;
-      const clean = String(str).replace(',', '.').replace(/[^0-9+\-.]/g, '');
-      if (!clean) return 0;
-      const parts = clean.match(/[+-]?\d*\.?\d+/g);
-      if (!parts) return 0;
-      return parts.reduce((acc, n) => acc + (parseFloat(n) || 0), 0);
-    }
-
-    function parseLine(line) {
-      const trimmed = line.trim();
-      if (!trimmed) return null;
-
-      let currency = null;
-      if (/€|\beur\b|євро/i.test(trimmed)) currency = 'EUR';
-      else if (/zł|\bzloty\b|\bpln\b|злотих|злотий/i.test(trimmed)) currency = 'PLN';
-      else if (/₴|\bгрн\b|\buah\b|гривень|гривні/i.test(trimmed)) currency = 'UAH';
-      else if (/\$|\busd\b|долар/i.test(trimmed)) currency = 'USD';
-
-      // Прибираємо дефіс-розділювач між назвою та сумою (напр. "їда-30€" -> "їда 30€", "портові мазда - 300€" -> "портові мазда  300€")
-      const normalizedForNum = trimmed
-        .replace(/([A-Za-zА-Яа-яІіЇїЄєҐґ#]+)\s*-\s*(?=\d)/g, '$1 ')
-        .replace(/-\s*(?=\d)/g, ' ');
-
-      const numMatch = normalizedForNum.match(/\d+(?:[.,]\d+)?/);
-      if (!numMatch || !currency) return null;
-
-      const amount = parseFloat(numMatch[0].replace(',', '.'));
-      if (isNaN(amount)) return null;
-
-      const lower = trimmed.toLowerCase();
-      let groupKey = 'other';
-      const g1Keys = state.groups.g1.keys.map(k => k.trim().toLowerCase()).filter(Boolean);
-      const g2Keys = state.groups.g2.keys.map(k => k.trim().toLowerCase()).filter(Boolean);
-
-      if (g1Keys.some(k => lower.includes(k))) groupKey = 'g1';
-      else if (g2Keys.some(k => lower.includes(k))) groupKey = 'g2';
-
-      const comment = trimmed
-        .replace(/#[A-Za-zА-Яа-яІіЇїЄєҐґ0-9_]+/g, '')
-        .replace(/\d+(?:[.,]\d+)?\s*(?:€|zł|₴|\$|eur|pln|uah|usd|грн)?/gi, '')
-        .replace(/(?:€|zł|₴|\$)\s*\d+(?:[.,]\d+)?/gi, '')
-        .replace(/[-–—]+$/g, '')
-        .trim() || 'Витрата';
-
-      return { raw: trimmed, comment, amount, currency, groupKey };
-    }
-
-    function fmtMoney(val, curr) {
-      const meta = CURRENCIES[curr];
-      const absVal = Math.abs(val);
-      const formattedNum = Number.isInteger(absVal)
-        ? absVal.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
-        : absVal.toFixed(2).replace('.', ',');
-      const sign = val < 0 ? '-' : '';
-      return meta.after ? `${sign}${formattedNum} ${meta.sym}` : `${sign}${meta.sym}${formattedNum}`;
-    }
-
-    function renderAll() {
-      document.body.classList.toggle('dark', !!state.dark);
-      document.getElementById('noteTitle').value = state.title;
-      document.getElementById('depDate').value = state.depDate;
-      document.getElementById('carPlate').value = state.carPlate;
-      document.getElementById('arrDate').value = state.arrDate;
-      document.getElementById('notesInput').value = state.rawText;
-
-      for (const c of Object.keys(CURRENCIES)) {
-        const el = document.getElementById('rec-' + c);
-        if (el && document.activeElement !== el) {
-          el.value = state.received[c] || '';
-        }
-      }
-
-      document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
-      });
-      document.querySelectorAll('.tab-pane').forEach(pane => {
-        pane.classList.toggle('active', pane.id === 'pane-' + state.activeTab);
-      });
-
-      const items = state.rawText.split('\n').map(parseLine).filter(Boolean);
-      const totals = { EUR: 0, PLN: 0, UAH: 0, USD: 0 };
-      const byGroupCurr = {
-        EUR: { g1: 0, g2: 0, other: 0 },
-        PLN: { g1: 0, g2: 0, other: 0 },
-        UAH: { g1: 0, g2: 0, other: 0 },
-        USD: { g1: 0, g2: 0, other: 0 }
-      };
-
-      for (const it of items) {
-        totals[it.currency] += it.amount;
-        byGroupCurr[it.currency][it.groupKey] += it.amount;
-      }
-
-      for (const c of Object.keys(CURRENCIES)) {
-        const recVal = evalMathInput(state.received[c]);
-        const expVal = totals[c];
-        const remVal = recVal - expVal;
-        const statsEl = document.getElementById('stats-' + c);
-        statsEl.innerHTML = `
-          <div class="stat"><div class="k">Отримано</div><div class="v">${fmtMoney(recVal, c)}</div></div>
-          <div class="stat"><div class="k">Витрати</div><div class="v">${fmtMoney(expVal, c)}</div></div>
-          <div class="stat"><div class="k">Залишок</div><div class="v ${remVal < 0 ? 'bad' : 'ok'}">${fmtMoney(remVal, c)}</div></div>
-        `;
-      }
-
-      const summaryBody = document.getElementById('summaryBody');
-      summaryBody.innerHTML = Object.keys(CURRENCIES).map(c => {
-        const recVal = evalMathInput(state.received[c]);
-        const expVal = totals[c];
-        const remVal = recVal - expVal;
-        return `
-          <tr data-jump-tab="${c}" style="cursor:pointer;">
-            <td>${CURRENCIES[c].label} (${CURRENCIES[c].sym})</td>
-            <td>${fmtMoney(recVal, c)}</td>
-            <td>${fmtMoney(expVal, c)}</td>
-            <td class="${remVal < 0 ? 'bad' : 'ok'}" style="font-weight:700;">${fmtMoney(remVal, c)}</td>
-          </tr>
-        `;
-      }).join('');
-
-      summaryBody.querySelectorAll('tr').forEach(tr => {
-        tr.addEventListener('click', () => {
-          state.activeTab = tr.dataset.jumpTab;
-          saveState();
-          renderAll();
-        });
-      });
-
-      const activeCurr = state.activeTab === 'ALL' ? 'EUR' : state.activeTab;
-      const sgGrid = document.getElementById('subgroupsGrid');
-      const cards = [
-        { key: 'g1', label: `${state.groups.g1.name} (${CURRENCIES[activeCurr].sym})`, sum: byGroupCurr[activeCurr].g1 },
-        { key: 'g2', label: `${state.groups.g2.name} (${CURRENCIES[activeCurr].sym})`, sum: byGroupCurr[activeCurr].g2 },
-        { key: 'all_curr', label: `Усі витрати (${CURRENCIES[activeCurr].sym})`, sum: totals[activeCurr] }
-      ];
-
-      sgGrid.innerHTML = cards.map(card => {
-        const isAct = state.activeFilter === card.key;
-        return `
-          <div class="sub-card ${isAct ? 'active' : ''}" data-filter="${card.key}">
-            <div style="font-size:12px; color:var(--muted);">${card.label}</div>
-            <div style="font-size:16px; font-weight:700; margin-top:2px;">${fmtMoney(card.sum, activeCurr)}</div>
-          </div>
-        `;
-      }).join('');
-
-      sgGrid.querySelectorAll('.sub-card').forEach(el => {
-        el.addEventListener('click', () => {
-          const f = el.dataset.filter;
-          state.activeFilter = state.activeFilter === f ? null : f;
-          saveState();
-          renderAll();
-        });
-      });
-
-      const filteredItems = items.filter(it => {
-        if (state.activeTab !== 'ALL' && it.currency !== state.activeTab) return false;
-        if (state.activeFilter === 'g1') return it.groupKey === 'g1';
-        if (state.activeFilter === 'g2') return it.groupKey === 'g2';
-        return true;
-      });
-
-      const parsedList = document.getElementById('parsedList');
-      parsedList.innerHTML = filteredItems.map(it => {
-        const gLabel = it.groupKey === 'g1' ? state.groups.g1.name : it.groupKey === 'g2' ? state.groups.g2.name : state.groups.other.name;
-        return `
-          <div class="parsed-item">
-            <div>
-              <strong>${it.comment}</strong>
-              <span class="badge">${gLabel}</span>
+        <!-- 1. ВЕРХНЯ ПАНЕЛЬ -->
+        <header class="top-bar">
+            <div class="brand-box">
+                <div class="brand-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                </div>
+                <div class="brand-titles">
+                    <h1>Нотатки витрат</h1>
+                    <p id="saveStatus" class="save-status">Збережено</p>
+                </div>
             </div>
-            <strong>${fmtMoney(it.amount, it.currency)}</strong>
-          </div>
-        `;
-      }).join('');
-    }
 
-    document.getElementById('noteTitle').addEventListener('input', e => { state.title = e.target.value; saveState(); });
-    document.getElementById('depDate').addEventListener('change', e => { state.depDate = e.target.value; saveState(); });
-    document.getElementById('carPlate').addEventListener('input', e => {
-      e.target.value = e.target.value.toUpperCase();
-      state.carPlate = e.target.value;
-      saveState();
-    });
-    document.getElementById('arrDate').addEventListener('change', e => { state.arrDate = e.target.value; saveState(); });
-    document.getElementById('notesInput').addEventListener('input', e => { state.rawText = e.target.value; saveState(); renderAll(); });
+            <div class="toolbar-actions">
+                <button type="button" id="toggleInspectorBtn" onclick="toggleInspector()" title="Показати/сховати розбір рядків" class="icon-btn active-outline">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                </button>
 
-    for (const c of Object.keys(CURRENCIES)) {
-      document.getElementById('rec-' + c).addEventListener('input', e => {
-        state.received[c] = e.target.value;
-        saveState();
-        renderAll();
-      });
-    }
+                <button type="button" onclick="openGroupsModal()" title="Налаштування підгруп" class="icon-btn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                    <span class="icon-btn-label">Групи</span>
+                </button>
 
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.activeTab = btn.dataset.tab;
-        saveState();
-        renderAll();
-      });
-    });
+                <button type="button" onclick="downloadBackupHtml()" title="Зберегти копію .html з даними" class="icon-btn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span class="icon-btn-label">Зберегти</span>
+                </button>
 
-    document.querySelectorAll('.quick-bar button').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const ta = document.getElementById('notesInput');
-        const ins = btn.dataset.ins;
-        const start = ta.selectionStart ?? ta.value.length;
-        const end = ta.selectionEnd ?? ta.value.length;
-        ta.value = ta.value.slice(0, start) + ins + ta.value.slice(end);
-        ta.focus();
-        const nextPos = start + ins.length;
-        ta.setSelectionRange(nextPos, nextPos);
-        state.rawText = ta.value;
-        saveState();
-        renderAll();
-      });
-    });
+                <button type="button" onclick="copyReport()" title="Скопіювати звіт" class="icon-btn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    <span class="icon-btn-label">Звіт</span>
+                </button>
 
-    document.getElementById('btnTheme').addEventListener('click', () => {
-      state.dark = !state.dark;
-      saveState();
-      renderAll();
-    });
+                <button type="button" onclick="askClearNote()" title="Очистити нотатку" class="icon-btn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
 
-    document.getElementById('btnClear').addEventListener('click', () => {
-      if (!confirm('Очистити записи та суми?')) return;
-      state.rawText = '';
-      state.received = { EUR: '', PLN: '', UAH: '', USD: '' };
-      state.activeFilter = null;
-      saveState();
-      renderAll();
-    });
+                <button type="button" onclick="toggleTheme()" title="Перемкнути тему" class="icon-btn">
+                    <svg id="themeIconSun" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+                    <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                </button>
+            </div>
+        </header>
 
-    document.getElementById('btnCopy').addEventListener('click', async () => {
-      const items = state.rawText.split('\n').map(parseLine).filter(Boolean);
-      const totals = { EUR: 0, PLN: 0, UAH: 0, USD: 0 };
-      const gTotals = {
-        g1: { EUR: 0, PLN: 0, UAH: 0, USD: 0 },
-        g2: { EUR: 0, PLN: 0, UAH: 0, USD: 0 }
-      };
-      for (const it of items) {
-        totals[it.currency] += it.amount;
-        if (it.groupKey === 'g1' || it.groupKey === 'g2') {
-          gTotals[it.groupKey][it.currency] += it.amount;
+        <!-- 2. КАРТКИ ПІДСУМКІВ ПО ВАЛЮТАХ ТА ПІДГРУПАХ -->
+        <section id="summaryCardsContainer" class="summary-grid" aria-label="Підсумки витрат"></section>
+
+        <!-- 3. БЛОК «ОТРИМАНО НА РЕЙС» З 5 ВКЛАДКАМИ -->
+        <section class="card" aria-label="Отримано на рейс та залишок">
+            <div class="section-header-row">
+                <h2 class="section-title">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+                    <span>Отримано на рейс</span>
+                </h2>
+                <span class="section-hint">Натисніть валюту для вводу</span>
+            </div>
+
+            <div role="tablist" class="cash-tabs-bar">
+                <button type="button" id="tabBtn-EUR" onclick="switchCashTab('EUR')" class="cash-tab-btn">
+                    <span>Євро</span><span class="tab-sym">€</span>
+                </button>
+                <button type="button" id="tabBtn-PLN" onclick="switchCashTab('PLN')" class="cash-tab-btn">
+                    <span>Злотий</span><span class="tab-sym">zł</span>
+                </button>
+                <button type="button" id="tabBtn-UAH" onclick="switchCashTab('UAH')" class="cash-tab-btn">
+                    <span>Гривня</span><span class="tab-sym">₴</span>
+                </button>
+                <button type="button" id="tabBtn-USD" onclick="switchCashTab('USD')" class="cash-tab-btn">
+                    <span>Долар</span><span class="tab-sym">$</span>
+                </button>
+                <button type="button" id="tabBtn-BALANCE" onclick="switchCashTab('BALANCE')" class="cash-tab-btn active-balance">
+                    <span>Залишок</span><span class="tab-sym">∑</span>
+                </button>
+            </div>
+
+            <!-- Вкладка EUR -->
+            <div id="cashPane-EUR" class="tab-pane">
+                <div class="cash-single-box">
+                    <div class="cash-input-row">
+                        <label for="receivedInput-EUR" class="cash-input-label">Отримано (Євро, €):</label>
+                        <div class="cash-input-wrap">
+                            <input id="receivedInput-EUR" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" oninput="handleReceivedInput('EUR', this.value)" placeholder="напр. 500 або 300+200" class="cash-input">
+                            <span class="cash-input-suffix">€</span>
+                        </div>
+                    </div>
+                    <div class="cash-metrics-grid">
+                        <div class="metric-box">
+                            <div class="metric-label">Отримано</div>
+                            <div id="singleTabReceived-EUR" class="metric-val">0 €</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="metric-label">Витрати</div>
+                            <div id="singleTabSpent-EUR" class="metric-val">0 €</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="metric-label">Залишок</div>
+                            <div id="singleTabRemaining-EUR" class="metric-val">0 €</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Вкладка PLN -->
+            <div id="cashPane-PLN" class="tab-pane">
+                <div class="cash-single-box">
+                    <div class="cash-input-row">
+                        <label for="receivedInput-PLN" class="cash-input-label">Отримано (Злотий, zł):</label>
+                        <div class="cash-input-wrap">
+                            <input id="receivedInput-PLN" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" oninput="handleReceivedInput('PLN', this.value)" placeholder="напр. 1000 або 500+500" class="cash-input">
+                            <span class="cash-input-suffix">zł</span>
+                        </div>
+                    </div>
+                    <div class="cash-metrics-grid">
+                        <div class="metric-box">
+                            <div class="metric-label">Отримано</div>
+                            <div id="singleTabReceived-PLN" class="metric-val">0 zł</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="metric-label">Витрати</div>
+                            <div id="singleTabSpent-PLN" class="metric-val">0 zł</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="metric-label">Залишок</div>
+                            <div id="singleTabRemaining-PLN" class="metric-val">0 zł</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Вкладка UAH -->
+            <div id="cashPane-UAH" class="tab-pane">
+                <div class="cash-single-box">
+                    <div class="cash-input-row">
+                        <label for="receivedInput-UAH" class="cash-input-label">Отримано (Гривня, ₴):</label>
+                        <div class="cash-input-wrap">
+                            <input id="receivedInput-UAH" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" oninput="handleReceivedInput('UAH', this.value)" placeholder="напр. 5000 або 3000+2000" class="cash-input">
+                            <span class="cash-input-suffix">₴</span>
+                        </div>
+                    </div>
+                    <div class="cash-metrics-grid">
+                        <div class="metric-box">
+                            <div class="metric-label">Отримано</div>
+                            <div id="singleTabReceived-UAH" class="metric-val">0 ₴</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="metric-label">Витрати</div>
+                            <div id="singleTabSpent-UAH" class="metric-val">0 ₴</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="metric-label">Залишок</div>
+                            <div id="singleTabRemaining-UAH" class="metric-val">0 ₴</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Вкладка USD -->
+            <div id="cashPane-USD" class="tab-pane">
+                <div class="cash-single-box">
+                    <div class="cash-input-row">
+                        <label for="receivedInput-USD" class="cash-input-label">Отримано (Долар, $):</label>
+                        <div class="cash-input-wrap">
+                            <input id="receivedInput-USD" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" oninput="handleReceivedInput('USD', this.value)" placeholder="напр. 400 або 200+200" class="cash-input">
+                            <span class="cash-input-suffix">$</span>
+                        </div>
+                    </div>
+                    <div class="cash-metrics-grid">
+                        <div class="metric-box">
+                            <div class="metric-label">Отримано</div>
+                            <div id="singleTabReceived-USD" class="metric-val">$0</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="metric-label">Витрати</div>
+                            <div id="singleTabSpent-USD" class="metric-val">$0</div>
+                        </div>
+                        <div class="metric-box">
+                            <div class="metric-label">Залишок</div>
+                            <div id="singleTabRemaining-USD" class="metric-val">$0</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Вкладка BALANCE (Зведена таблиця залишків) -->
+            <div id="cashPane-BALANCE" class="tab-pane active">
+                <div id="balanceListContainer" class="balance-list"></div>
+            </div>
+        </section>
+
+        <!-- 4. ОСНОВНИЙ РЕДАКТОР НОТАТКИ SAMSUNG NOTES -->
+        <main class="card note-card">
+            <div class="note-header-area">
+                <div class="note-title-row">
+                    <input id="noteTitle" type="text" value="Поїздка • Витрати" placeholder="Назва нотатки..." class="note-title-input">
+                    <span id="itemsCountBadge" class="records-badge">0 записів</span>
+                </div>
+
+                <!-- 3-колонкова панель рейсу: Виїзд | Номер авто | Приїзд -->
+                <div class="trip-meta-grid">
+                    <div class="trip-field">
+                        <label for="departureDate" class="trip-label">Виїзд</label>
+                        <input id="departureDate" type="date" class="trip-date-input">
+                    </div>
+
+                    <div class="trip-field center">
+                        <label for="vehicleNumber" class="trip-label">Номер авто</label>
+                        <input id="vehicleNumber" type="text" placeholder="AA 1234 BB" maxlength="16" autocomplete="off" spellcheck="false" class="trip-vehicle-input">
+                    </div>
+
+                    <div class="trip-field right">
+                        <label for="arrivalDate" class="trip-label">Приїзд</label>
+                        <input id="arrivalDate" type="date" class="trip-date-input">
+                    </div>
+                </div>
+
+                <!-- Панель швидкого вводу символів та тегів -->
+                <div class="quick-bar">
+                    <button type="button" onclick="insertToken('-')" class="q-btn q-dash">-</button>
+                    <button type="button" onclick="insertToken('€\n')" class="q-btn q-eur">€</button>
+                    <button type="button" onclick="insertToken('zł\n')" class="q-btn q-pln">zł</button>
+                    <button type="button" onclick="insertToken('₴\n')" class="q-btn q-uah">₴</button>
+                    <button type="button" onclick="insertToken('$\n')" class="q-btn q-usd">$</button>
+                    <span style="width:1px; height:18px; background:var(--border-color); flex-shrink:0;"></span>
+                    <div id="quickGroupTags" style="display:flex; align-items:center; gap:6px;"></div>
+                </div>
+            </div>
+
+            <textarea id="noteInput" rows="9" spellcheck="false" placeholder="Пишіть витрати як у звичайній нотатці:
+їда-30€
+готель-20€
+портові форд-250€
+портові мазда - 300€" class="note-textarea"></textarea>
+
+            <!-- Інспектор розпізнаних рядків -->
+            <div id="inspectorPanel" class="inspector-box">
+                <div class="inspector-header">
+                    <div class="inspector-label">
+                        <span class="live-dot"></span>
+                        <span>Розпізнані рядки:</span>
+                    </div>
+                    <div id="activeFilterBadge" class="hidden">
+                        <span class="filter-pill">
+                            <span id="activeFilterName">Фільтр</span>
+                            <button type="button" onclick="clearFilter()" style="font-weight:800; color:inherit; padding:0 2px;">✕</button>
+                        </span>
+                    </div>
+                </div>
+                <div id="parsedLinesList" class="parsed-list"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- МОДАЛЬНЕ ВІКНО НАЛАШТУВАННЯ ПІДГРУП -->
+    <div id="groupsModal" class="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2>Підгрупи та ключові слова</h2>
+                <button type="button" onclick="closeGroupsModal()" class="icon-btn" style="height:32px; min-width:32px; padding:0;">✕</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin:0; font-size:12px; color:var(--text-secondary);">
+                    Програма автоматично відносить рядок до підгрупи за словами з опису або за тегом (наприклад, <strong>#авто</strong>).
+                </p>
+
+                <div id="groupsEditorList" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+                <div style="padding-top:10px; border-top:1px solid var(--border-color); display:flex; flex-direction:column; gap:8px;">
+                    <div style="font-size:13px; font-weight:700;">+ Додати нову підгрупу</div>
+                    <input id="newGroupName" type="text" placeholder="Назва (напр. Ремонт або Документи)" class="form-input">
+                    <input id="newGroupKeywords" type="text" placeholder="Ключові слова через кому (напр. шини, сто, масло)" class="form-input">
+                    <button type="button" onclick="addNewGroup()" class="btn-primary">Додати підгрупу</button>
+                </div>
+
+                <div style="padding-top:10px; border-top:1px solid var(--border-color); display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span style="font-size:12px; color:var(--text-secondary);">Якщо валюту не вказано:</span>
+                    <select id="defaultCurrencySelect" onchange="handleDefaultCurrencyChange()" class="form-input" style="width:auto; padding:6px 10px;">
+                        <option value="NONE">Без валюти</option>
+                        <option value="EUR">Євро (€)</option>
+                        <option value="PLN">Злотий (zł)</option>
+                        <option value="UAH">Гривня (₴)</option>
+                        <option value="USD">Долар ($)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" onclick="resetDefaultGroups()" style="font-size:12px; color:var(--text-muted); text-decoration:underline;">Скинути стандартні</button>
+                <button type="button" onclick="closeGroupsModal()" class="btn-primary">Готово</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНЕ ВІКНО ОЧИЩЕННЯ -->
+    <div id="clearConfirmModal" class="modal-backdrop">
+        <div class="modal-card" style="max-width:380px;">
+            <div class="modal-header">
+                <h2>Очистити нотатку?</h2>
+                <button type="button" onclick="closeClearModal()" class="icon-btn" style="height:32px; min-width:32px; padding:0;">✕</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin:0; font-size:13px; color:var(--text-secondary);">
+                    Усі рядки витрат будуть видалені. Налаштування підгруп збережуться.
+                </p>
+                <label class="checkbox-row">
+                    <input id="clearTripMetaCheckbox" type="checkbox">
+                    <span>Також очистити дати та номер авто</span>
+                </label>
+                <label class="checkbox-row">
+                    <input id="clearReceivedCashCheckbox" type="checkbox">
+                    <span>Також обнулити «Отримано на рейс»</span>
+                </label>
+            </div>
+            <div class="modal-footer" style="justify-content:flex-end;">
+                <button type="button" onclick="closeClearModal()" class="btn-secondary">Скасувати</button>
+                <button type="button" onclick="confirmClearNote()" class="btn-danger">Очистити</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ПОВІДОМЛЕННЯ (TOAST) -->
+    <div id="toast" class="toast-banner">Готово</div>
+
+    <!-- ВБУДОВАНЕ СХОВИЩЕ ДЛЯ ЗБЕРЕЖЕНОЇ КОПІЇ ФАЙЛУ -->
+    <script id="embeddedStateScript" type="application/json">{}</script>
+
+    <script>
+        // =========================================================
+        // 1. КОНСТАНТИ ТА БАГАТОРІВНЕВЕ АВТОЗБЕРЕЖЕННЯ
+        // =========================================================
+        const STORAGE_KEY_ALL = 'samsung_expense_notes_full_state_v3';
+        const WINDOW_NAME_PREFIX = 'SMART_EXPENSE_STATE_V3::';
+
+        const DEFAULT_GROUPS = [
+            {
+                id: 'road',
+                name: 'Дорога / Особисті',
+                shortName: 'Витрати',
+                color: 'amber',
+                keywords: ['їда', 'їжа', 'кава', 'чай', 'вода', 'обід', 'вечеря', 'сніданок', 'готель', 'хостел', 'нічліг', 'таксі', 'магазин', 'продукти', 'душ', 'туалет']
+            },
+            {
+                id: 'auto',
+                name: 'Авто / Портові',
+                shortName: 'Портові / Авто',
+                color: 'blue',
+                keywords: ['портові', 'порт', 'форд', 'мазда', 'авто', 'машина', 'заправка', 'паливо', 'дизель', 'бензин', 'газ', 'adblue', 'адблю', 'паркінг', 'стоянка', 'дорога', 'платна', 'віньєтка', 'мийка', 'шиномонтаж', 'ремонт', 'масло', 'страховка', 'кордон', 'митниця', 'брокер']
+            }
+        ];
+
+        const CURRENCY_META = {
+            EUR: { label: 'EUR', symbol: '€', order: 1 },
+            PLN: { label: 'PLN', symbol: 'zł', order: 2 },
+            UAH: { label: 'UAH', symbol: '₴', order: 3 },
+            USD: { label: 'USD', symbol: '$', order: 4 },
+            NONE: { label: 'Без валюти', symbol: '', order: 5 }
+        };
+
+        const CASH_CURRENCIES = [
+            { code: 'EUR', name: 'Євро', symbol: '€' },
+            { code: 'PLN', name: 'Злотий', symbol: 'zł' },
+            { code: 'UAH', name: 'Гривня', symbol: '₴' },
+            { code: 'USD', name: 'Долар', symbol: '$' }
+        ];
+
+        const DEFAULT_NOTE_SAMPLE = `їда-30€
+готель-20€
+портові форд-250€
+портові мазда - 300€
+таксі-5€
+їда-30zł
+заправка-3000₴
+Кордон-300$`;
+
+        let state = {
+            groups: [],
+            activeFilterGroupId: null,
+            activeCashTab: 'BALANCE',
+            receivedCash: {
+                EUR: '',
+                PLN: '',
+                UAH: '',
+                USD: ''
+            },
+            showInspector: true,
+            defaultCurrency: 'NONE',
+            lastParsedEntries: [],
+            lastSummary: {}
+        };
+
+        function encodeStateToBase64(obj) {
+            try {
+                const jsonStr = JSON.stringify(obj);
+                const bytes = new TextEncoder().encode(jsonStr);
+                let binary = '';
+                for (let i = 0; i < bytes.length; i++) {
+                    binary += String.fromCharCode(bytes[i]);
+                }
+                return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            } catch (e) {
+                return '';
+            }
         }
-      }
 
-      const lines = [
-        state.title,
-        (state.depDate || state.arrDate || state.carPlate)
-          ? `Рейс: ${state.depDate || '—'} → ${state.arrDate || '—'} | Авто: ${state.carPlate || '—'}`
-          : null,
-        '---'
-      ].filter(Boolean);
-
-      for (const c of Object.keys(CURRENCIES)) {
-        const rec = evalMathInput(state.received[c]);
-        const exp = totals[c];
-        const rem = rec - exp;
-        if (rec || exp) {
-          lines.push(`${CURRENCIES[c].label}: отримано ${fmtMoney(rec, c)}, витрати ${fmtMoney(exp, c)}, залишок ${fmtMoney(rem, c)}`);
-          lines.push(`  • ${state.groups.g1.name}: ${fmtMoney(gTotals.g1[c], c)}`);
-          lines.push(`  • ${state.groups.g2.name}: ${fmtMoney(gTotals.g2[c], c)}`);
+        function decodeStateFromBase64(b64) {
+            try {
+                let normalized = b64.replace(/-/g, '+').replace(/_/g, '/');
+                while (normalized.length % 4) normalized += '=';
+                const binary = atob(normalized);
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++) {
+                    bytes[i] = binary.charCodeAt(i);
+                }
+                return JSON.parse(new TextDecoder().decode(bytes));
+            } catch (e) {
+                return null;
+            }
         }
-      }
 
-      const text = lines.join('\n');
-      try {
-        await navigator.clipboard.writeText(text);
-        alert('Звіт скопійовано в буфер обміну.');
-      } catch (_) {
-        prompt('Скопіюй звіт:', text);
-      }
-    });
+        function buildSnapshot() {
+            return {
+                v: 3,
+                title: document.getElementById('noteTitle').value,
+                departure: document.getElementById('departureDate').value,
+                vehicle: document.getElementById('vehicleNumber').value,
+                arrival: document.getElementById('arrivalDate').value,
+                note: document.getElementById('noteInput').value,
+                received: { ...state.receivedCash },
+                groups: state.groups,
+                defaultCurrency: state.defaultCurrency,
+                showInspector: state.showInspector,
+                theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+            };
+        }
 
-    const modal = document.getElementById('groupsModal');
-    document.getElementById('btnGroups').addEventListener('click', () => {
-      document.getElementById('g1Name').value = state.groups.g1.name;
-      document.getElementById('g1Keys').value = state.groups.g1.keys.join(', ');
-      document.getElementById('g2Name').value = state.groups.g2.name;
-      document.getElementById('g2Keys').value = state.groups.g2.keys.join(', ');
-      modal.classList.add('open');
-    });
-    document.getElementById('btnCloseModal').addEventListener('click', () => modal.classList.remove('open'));
-    document.getElementById('btnSaveGroups').addEventListener('click', () => {
-      state.groups.g1.name = document.getElementById('g1Name').value.trim() || DEFAULT_STATE.groups.g1.name;
-      state.groups.g1.keys = document.getElementById('g1Keys').value.split(',').map(s => s.trim()).filter(Boolean);
-      state.groups.g2.name = document.getElementById('g2Name').value.trim() || DEFAULT_STATE.groups.g2.name;
-      state.groups.g2.keys = document.getElementById('g2Keys').value.split(',').map(s => s.trim()).filter(Boolean);
-      modal.classList.remove('open');
-      saveState();
-      renderAll();
-    });
+        let hashSyncTimer = null;
 
-    renderAll();
-  </script>
+        function persistAllState() {
+            const snapshot = buildSnapshot();
+            const jsonStr = JSON.stringify(snapshot);
+            let savedWhere = 'в сесії';
+
+            try {
+                localStorage.setItem(STORAGE_KEY_ALL, jsonStr);
+                savedWhere = 'у браузері';
+            } catch (e) {}
+
+            try {
+                window.name = WINDOW_NAME_PREFIX + jsonStr;
+                if (savedWhere === 'в сесії') savedWhere = 'у вкладці';
+            } catch (e) {}
+
+            clearTimeout(hashSyncTimer);
+            hashSyncTimer = setTimeout(() => {
+                try {
+                    const encoded = encodeStateToBase64(snapshot);
+                    if (encoded) {
+                        history.replaceState(null, '', '#state=' + encoded);
+                    }
+                } catch (e) {}
+            }, 150);
+
+            indicateSaved(savedWhere);
+        }
+
+        function loadInitialSnapshot() {
+            try {
+                const hash = window.location.hash || '';
+                if (hash.startsWith('#state=')) {
+                    const decoded = decodeStateFromBase64(hash.slice(7));
+                    if (decoded && typeof decoded === 'object') return decoded;
+                }
+            } catch (e) {}
+
+            try {
+                if (typeof window.name === 'string' && window.name.startsWith(WINDOW_NAME_PREFIX)) {
+                    const parsed = JSON.parse(window.name.slice(WINDOW_NAME_PREFIX.length));
+                    if (parsed && typeof parsed === 'object') return parsed;
+                }
+            } catch (e) {}
+
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_ALL);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') return parsed;
+                }
+            } catch (e) {}
+
+            try {
+                const embeddedEl = document.getElementById('embeddedStateScript');
+                if (embeddedEl && embeddedEl.textContent.trim().length > 2) {
+                    const parsed = JSON.parse(embeddedEl.textContent);
+                    if (parsed && typeof parsed === 'object' && parsed.v) return parsed;
+                }
+            } catch (e) {}
+
+            return null;
+        }
+
+        // =========================================================
+        // 2. ІНІЦІАЛІЗАЦІЯ ДОДАТКУ
+        // =========================================================
+        function initApp() {
+            const saved = loadInitialSnapshot();
+
+            if (saved?.theme === 'dark' || (!saved?.theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                applyThemeClass('dark');
+            } else {
+                applyThemeClass('light');
+            }
+
+            if (Array.isArray(saved?.groups) && saved.groups.length > 0) {
+                state.groups = saved.groups;
+            } else {
+                state.groups = JSON.parse(JSON.stringify(DEFAULT_GROUPS));
+            }
+
+            if (saved) {
+                if (typeof saved.title === 'string') document.getElementById('noteTitle').value = saved.title;
+                if (typeof saved.departure === 'string') document.getElementById('departureDate').value = saved.departure;
+                if (typeof saved.vehicle === 'string') document.getElementById('vehicleNumber').value = saved.vehicle;
+                if (typeof saved.arrival === 'string') document.getElementById('arrivalDate').value = saved.arrival;
+                document.getElementById('noteInput').value = typeof saved.note === 'string' ? saved.note : DEFAULT_NOTE_SAMPLE;
+
+                if (saved.received && typeof saved.received === 'object') {
+                    state.receivedCash = {
+                        EUR: saved.received.EUR ?? '',
+                        PLN: saved.received.PLN ?? '',
+                        UAH: saved.received.UAH ?? '',
+                        USD: saved.received.USD ?? ''
+                    };
+                }
+
+                if (saved.defaultCurrency) {
+                    state.defaultCurrency = saved.defaultCurrency;
+                    document.getElementById('defaultCurrencySelect').value = saved.defaultCurrency;
+                }
+
+                if (typeof saved.showInspector === 'boolean') {
+                    state.showInspector = saved.showInspector;
+                }
+            } else {
+                document.getElementById('noteInput').value = DEFAULT_NOTE_SAMPLE;
+            }
+
+            CASH_CURRENCIES.forEach(c => {
+                const inp = document.getElementById(`receivedInput-${c.code}`);
+                if (inp) inp.value = state.receivedCash[c.code] ?? '';
+            });
+
+            applyInspectorVisibility();
+            renderQuickGroupTags();
+
+            document.getElementById('noteInput').addEventListener('input', () => {
+                persistAllState();
+                processNote();
+            });
+            document.getElementById('noteTitle').addEventListener('input', persistAllState);
+            document.getElementById('departureDate').addEventListener('change', persistAllState);
+            document.getElementById('arrivalDate').addEventListener('change', persistAllState);
+            document.getElementById('vehicleNumber').addEventListener('input', (e) => {
+                const pos = e.target.selectionStart;
+                e.target.value = e.target.value.toUpperCase();
+                try { e.target.setSelectionRange(pos, pos); } catch (err) {}
+                persistAllState();
+            });
+
+            window.addEventListener('pagehide', persistAllState);
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden') persistAllState();
+            });
+
+            processNote();
+            switchCashTab('BALANCE');
+            persistAllState();
+        }
+
+        let saveTimeout = null;
+        function indicateSaved(channelText) {
+            const el = document.getElementById('saveStatus');
+            if (!el) return;
+            el.textContent = 'Збереження...';
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                el.textContent = `Збережено (${channelText})`;
+            }, 250);
+        }
+
+        // =========================================================
+        // 3. ПАРСЕР ВИТРАТ
+        // =========================================================
+        function normalizeTextForMatch(str) {
+            return str.toLowerCase().replace(/ё/g, 'е').trim();
+        }
+
+        function detectCurrency(rawChunk) {
+            const lower = rawChunk.toLowerCase();
+            if (rawChunk.includes('€') || /(?:^|[\d\s.,-])(eur|євро|евро)(?:$|[\s.,;!?)-])/i.test(lower)) return 'EUR';
+            if (rawChunk.includes('zł') || rawChunk.includes('zl') || /(?:^|[\d\s.,-])(zł|zl|pln|злот[а-яії]*)(?:$|[\s.,;!?)-])/i.test(lower)) return 'PLN';
+            if (rawChunk.includes('₴') || /(?:^|[\d\s.,-])(грн|uah|грив[а-яії]*)(?:$|[\s.,;!?)-])/i.test(lower)) return 'UAH';
+            if (rawChunk.includes('$') || /(?:^|[\d\s.,-])(usd|дол[а-яії]*|бакс[а-яії]*)(?:$|[\s.,;!?)-])/i.test(lower)) return 'USD';
+            return state.defaultCurrency || 'NONE';
+        }
+
+        function extractNumber(rawChunk) {
+            const cleaned = rawChunk.replace(/(\d)\s+(?=\d{3}(?:[^\d]|$))/g, '$1');
+            // Витягуємо числа без захоплення дефіса-розділювача після назви (напр. ДП-2350zł -> 2350)
+            const matches = cleaned.match(/\d+(?:[.,]\d+)?/g);
+            if (!matches || matches.length === 0) return null;
+            const lastNumStr = matches[matches.length - 1].replace(',', '.');
+            const val = parseFloat(lastNumStr);
+            return isNaN(val) ? null : Math.abs(val);
+        }
+
+        function classifyGroup(cleanLabel, rawChunk) {
+            const tagMatch = rawChunk.match(/#([a-zA-Zа-яА-ЯіїєґІЇЄҐ0-9_-]+)/);
+            if (tagMatch) {
+                const tag = normalizeTextForMatch(tagMatch[1]);
+                const foundByTag = state.groups.find(g =>
+                    normalizeTextForMatch(g.id) === tag ||
+                    normalizeTextForMatch(g.name).includes(tag) ||
+                    normalizeTextForMatch(g.shortName).includes(tag) ||
+                    g.keywords.some(k => normalizeTextForMatch(k) === tag)
+                );
+                if (foundByTag) return foundByTag;
+            }
+
+            const normLabel = normalizeTextForMatch(cleanLabel);
+            for (const group of state.groups) {
+                for (const kw of group.keywords) {
+                    const normKw = normalizeTextForMatch(kw);
+                    if (normKw && normLabel.includes(normKw)) return group;
+                }
+            }
+
+            return {
+                id: 'other',
+                name: 'Інше',
+                shortName: 'Інше',
+                color: 'purple',
+                keywords: []
+            };
+        }
+
+        function parseNoteText(text) {
+            const rawLines = text.split(/\r?\n/);
+            const entries = [];
+
+            rawLines.forEach((line, lineIdx) => {
+                const trimmedLine = line.trim();
+                if (!trimmedLine) return;
+
+                const segments = trimmedLine.split(/,(?=\s*[^\d\s])/).map(s => s.trim()).filter(Boolean);
+                segments.forEach(seg => {
+                    const amount = extractNumber(seg);
+                    if (amount === null) return;
+
+                    const currency = detectCurrency(seg);
+                    let label = seg
+                        .replace(/#([a-zA-Zа-яА-ЯіїєґІЇЄҐ0-9_-]+)/g, '')
+                        .replace(/[€$₴]/g, '')
+                        .replace(/\b(zł|zl|pln|eur|usd|uah|грн|євро|евро|злотих|злот|дол)\b/gi, '')
+                        .replace(/-?\d+(?:[.,]\d+)?/g, '')
+                        .replace(/[-–—:=]+$/g, '')
+                        .replace(/^[-–—:=]+/g, '')
+                        .trim();
+
+                    if (!label) label = 'Без опису';
+                    const group = classifyGroup(label, seg);
+
+                    entries.push({
+                        lineIndex: lineIdx + 1,
+                        raw: seg,
+                        label,
+                        amount,
+                        currency,
+                        group
+                    });
+                });
+            });
+
+            return entries;
+        }
+
+        function processNote() {
+            const text = document.getElementById('noteInput').value;
+            const parsedEntries = parseNoteText(text);
+            state.lastParsedEntries = parsedEntries;
+
+            document.getElementById('itemsCountBadge').textContent = `${parsedEntries.length} ${getPluralRecords(parsedEntries.length)}`;
+
+            const summary = {};
+            parsedEntries.forEach(item => {
+                if (!summary[item.currency]) {
+                    summary[item.currency] = {
+                        currency: item.currency,
+                        total: 0,
+                        byGroup: {}
+                    };
+                }
+                summary[item.currency].total += item.amount;
+
+                const gId = item.group.id;
+                if (!summary[item.currency].byGroup[gId]) {
+                    summary[item.currency].byGroup[gId] = {
+                        group: item.group,
+                        total: 0,
+                        count: 0
+                    };
+                }
+                summary[item.currency].byGroup[gId].total += item.amount;
+                summary[item.currency].byGroup[gId].count += 1;
+            });
+
+            state.lastSummary = summary;
+            updateAllCashDisplays();
+            renderSummaryCards(summary);
+            renderParsedLines(parsedEntries);
+        }
+
+        // =========================================================
+        // 4. ВКЛАДКИ «ОТРИМАНО НА РЕЙС» ТА «ЗАЛИШОК»
+        // =========================================================
+        function switchCashTab(tabKey) {
+            state.activeCashTab = tabKey;
+            const allKeys = ['EUR', 'PLN', 'UAH', 'USD', 'BALANCE'];
+
+            allKeys.forEach(key => {
+                const btn = document.getElementById(`tabBtn-${key}`);
+                const pane = document.getElementById(`cashPane-${key}`);
+                const isActive = key === tabKey;
+
+                if (btn) {
+                    btn.classList.remove('active', 'active-balance');
+                    if (isActive) {
+                        btn.classList.add(key === 'BALANCE' ? 'active-balance' : 'active');
+                    }
+                }
+                if (pane) {
+                    pane.classList.toggle('active', isActive);
+                }
+            });
+
+            updateAllCashDisplays();
+        }
+
+        function parseReceivedExpression(rawVal) {
+            const str = String(rawVal ?? '').replace(/,/g, '.').replace(/\s+/g, '');
+            if (!str) return 0;
+            const parts = str.split('+');
+            let sum = 0;
+            for (const part of parts) {
+                const num = parseFloat(part);
+                if (!isNaN(num)) sum += num;
+            }
+            return sum;
+        }
+
+        function handleReceivedInput(currencyCode, rawVal) {
+            state.receivedCash[currencyCode] = rawVal;
+            persistAllState();
+            updateAllCashDisplays();
+        }
+
+        function getReceivedAmount(currencyCode) {
+            return parseReceivedExpression(state.receivedCash[currencyCode]);
+        }
+
+        function getSpentAmount(currencyCode) {
+            return Math.abs(state.lastSummary[currencyCode]?.total || 0);
+        }
+
+        function updateAllCashDisplays() {
+            CASH_CURRENCIES.forEach(c => {
+                const received = getReceivedAmount(c.code);
+                const spent = getSpentAmount(c.code);
+                const remaining = received - spent;
+
+                const recEl = document.getElementById(`singleTabReceived-${c.code}`);
+                const spentEl = document.getElementById(`singleTabSpent-${c.code}`);
+                const remEl = document.getElementById(`singleTabRemaining-${c.code}`);
+
+                if (recEl) recEl.textContent = formatCurrencyAmount(received, c.code);
+                if (spentEl) spentEl.textContent = formatCurrencyAmount(spent, c.code);
+                if (remEl) {
+                    remEl.textContent = formatCurrencyAmount(remaining, c.code);
+                    remEl.classList.remove('val-positive', 'val-negative');
+                    if (remaining > 0) remEl.classList.add('val-positive');
+                    if (remaining < 0) remEl.classList.add('val-negative');
+                }
+            });
+
+            const balanceContainer = document.getElementById('balanceListContainer');
+            if (!balanceContainer) return;
+
+            balanceContainer.innerHTML = CASH_CURRENCIES.map(c => {
+                const received = getReceivedAmount(c.code);
+                const spent = getSpentAmount(c.code);
+                const remaining = received - spent;
+                const hasActivity = received !== 0 || spent !== 0;
+
+                const remClass = remaining < 0 ? 'neg' : remaining > 0 ? 'pos' : '';
+
+                return `
+                    <div onclick="switchCashTab('${c.code}')" class="balance-row ${hasActivity ? '' : 'is-dimmed'}">
+                        <div class="bal-curr-cell">
+                            <span class="bal-sym-box">${c.symbol}</span>
+                            <span class="bal-curr-name">${c.name}</span>
+                        </div>
+                        <div class="bal-num-col">
+                            <div class="bal-sub-lbl">Отримано</div>
+                            <div class="bal-sub-num">${formatNumber(received)}</div>
+                        </div>
+                        <div class="bal-num-col">
+                            <div class="bal-sub-lbl">Витрати</div>
+                            <div class="bal-sub-num">${formatNumber(spent)}</div>
+                        </div>
+                        <div class="bal-num-col">
+                            <span class="bal-rem-pill ${remClass}">${formatCurrencyAmount(remaining, c.code)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =========================================================
+        // 5. КАРТКИ ПІДСУМКІВ ТА СПИСОК РОЗПІЗНАНИХ РЯДКІВ
+        // =========================================================
+        function formatNumber(num) {
+            const rounded = Math.round(num * 100) / 100;
+            return rounded.toLocaleString('uk-UA', {
+                minimumFractionDigits: rounded % 1 === 0 ? 0 : 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        function formatCurrencyAmount(amount, currencyCode) {
+            const formatted = formatNumber(amount);
+            const meta = CURRENCY_META[currencyCode] || CURRENCY_META.NONE;
+            if (currencyCode === 'USD') {
+                return amount < 0 ? `-$${formatNumber(Math.abs(amount))}` : `$${formatted}`;
+            }
+            if (!meta.symbol) return formatted;
+            return `${formatted} ${meta.symbol}`;
+        }
+
+        function renderSummaryCards(summary) {
+            const container = document.getElementById('summaryCardsContainer');
+            const currencies = Object.keys(summary).sort((a, b) => (CURRENCY_META[a]?.order || 99) - (CURRENCY_META[b]?.order || 99));
+
+            if (currencies.length === 0) {
+                container.innerHTML = `<div class="empty-summary">Почніть писати витрати нижче (наприклад: <strong>їда-30€</strong>), щоб побачити суми</div>`;
+                return;
+            }
+
+            container.innerHTML = currencies.map(curr => {
+                const data = summary[curr];
+                const meta = CURRENCY_META[curr] || CURRENCY_META.NONE;
+                const groupsList = Object.values(data.byGroup).sort((a, b) => b.total - a.total);
+
+                const groupRowsHtml = groupsList.map(gEntry => {
+                    const toneClass = `tone-${gEntry.group.color || 'amber'}`;
+                    const isSelected = state.activeFilterGroupId === gEntry.group.id;
+                    return `
+                        <button type="button" onclick="toggleGroupFilter('${gEntry.group.id}', '${escapeHtml(gEntry.group.shortName || gEntry.group.name)}')"
+                            class="group-row-btn ${toneClass} ${isSelected ? 'is-filtered' : ''}">
+                            <span class="group-row-left">
+                                <span class="group-dot"></span>
+                                <span class="group-name-text">${escapeHtml(gEntry.group.shortName || gEntry.group.name)}</span>
+                            </span>
+                            <span class="group-amount-text">${formatCurrencyAmount(gEntry.total, curr)}</span>
+                        </button>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="card summary-card">
+                        <div class="summary-card-header">
+                            <span class="currency-badge">${meta.label}</span>
+                            <span class="summary-total-val">${formatCurrencyAmount(data.total, curr)}</span>
+                        </div>
+                        <div class="group-rows">
+                            ${groupRowsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderParsedLines(entries) {
+            const listEl = document.getElementById('parsedLinesList');
+            const filtered = state.activeFilterGroupId
+                ? entries.filter(e => e.group.id === state.activeFilterGroupId)
+                : entries;
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px 0;">Немає розпізнаних записів для відображення</div>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(item => {
+                const toneClass = `tone-${item.group.color || 'amber'}`;
+                return `
+                    <div class="parsed-item">
+                        <div class="parsed-item-left">
+                            <span class="parsed-tag ${toneClass}">${escapeHtml(item.group.shortName || item.group.name)}</span>
+                            <span class="parsed-text">${escapeHtml(item.label)}</span>
+                        </div>
+                        <span class="parsed-val">${formatCurrencyAmount(item.amount, item.currency)}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =========================================================
+        // 6. ФІЛЬТР, ШВИДКИЙ ВВІД, ЕКСПОРТ ТА КОПІЮВАННЯ
+        // =========================================================
+        function toggleGroupFilter(groupId, groupName) {
+            if (state.activeFilterGroupId === groupId) {
+                clearFilter();
+                return;
+            }
+            state.activeFilterGroupId = groupId;
+            document.getElementById('activeFilterName').textContent = `Фільтр: ${groupName}`;
+            document.getElementById('activeFilterBadge').classList.remove('hidden');
+            renderSummaryCards(state.lastSummary);
+            renderParsedLines(state.lastParsedEntries);
+        }
+
+        function clearFilter() {
+            state.activeFilterGroupId = null;
+            document.getElementById('activeFilterBadge').classList.add('hidden');
+            renderSummaryCards(state.lastSummary);
+            renderParsedLines(state.lastParsedEntries);
+        }
+
+        function insertToken(token) {
+            const textarea = document.getElementById('noteInput');
+            const start = textarea.selectionStart;
+            const end = textarea.selectionEnd;
+            const val = textarea.value;
+
+            textarea.value = val.substring(0, start) + token + val.substring(end);
+            const newCursor = start + token.length;
+            textarea.focus();
+            textarea.setSelectionRange(newCursor, newCursor);
+
+            persistAllState();
+            processNote();
+        }
+
+        function renderQuickGroupTags() {
+            const container = document.getElementById('quickGroupTags');
+            container.innerHTML = state.groups.map(g => {
+                const tagWord = (g.shortName || g.name).split(/[\s/]+/)[0].toLowerCase();
+                return `<button type="button" onclick="insertToken(' #${tagWord}')" class="q-btn q-tag">#${escapeHtml(tagWord)}</button>`;
+            }).join('');
+        }
+
+        function handleDefaultCurrencyChange() {
+            state.defaultCurrency = document.getElementById('defaultCurrencySelect').value;
+            persistAllState();
+            processNote();
+        }
+
+        function toggleInspector() {
+            state.showInspector = !state.showInspector;
+            persistAllState();
+            applyInspectorVisibility();
+        }
+
+        function applyInspectorVisibility() {
+            const panel = document.getElementById('inspectorPanel');
+            const btn = document.getElementById('toggleInspectorBtn');
+            panel.classList.toggle('hidden', !state.showInspector);
+            btn.classList.toggle('active-outline', state.showInspector);
+        }
+
+        function formatDisplayDate(isoDateStr) {
+            if (!isoDateStr) return '';
+            const parts = isoDateStr.split('-');
+            return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : isoDateStr;
+        }
+
+        function downloadBackupHtml() {
+            try {
+                persistAllState();
+                const snapshot = buildSnapshot();
+                const embeddedEl = document.getElementById('embeddedStateScript');
+                if (embeddedEl) {
+                    embeddedEl.textContent = JSON.stringify(snapshot);
+                }
+
+                const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+                const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+
+                const vehiclePart = snapshot.vehicle ? `_${snapshot.vehicle.replace(/\s+/g, '')}` : '';
+                const datePart = snapshot.departure || new Date().toISOString().slice(0, 10);
+                const filename = `reys${vehiclePart}_${datePart}.html`;
+
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                showToast(`Файл ${filename} збережено`);
+            } catch (e) {
+                showToast('Помилка збереження файлу');
+            }
+        }
+
+        function copyReport() {
+            const title = document.getElementById('noteTitle').value.trim() || 'Звіт по витратах';
+            const departure = document.getElementById('departureDate').value;
+            const vehicle = document.getElementById('vehicleNumber').value.trim().toUpperCase();
+            const arrival = document.getElementById('arrivalDate').value;
+            const noteText = document.getElementById('noteInput').value.trim();
+            const summary = state.lastSummary;
+            const currencies = Object.keys(summary).sort((a, b) => (CURRENCY_META[a]?.order || 99) - (CURRENCY_META[b]?.order || 99));
+            const hasAnyCash = CASH_CURRENCIES.some(c => getReceivedAmount(c.code) !== 0);
+
+            if (currencies.length === 0 && !hasAnyCash) {
+                showToast('Немає витрат для звіту');
+                return;
+            }
+
+            let reportLines = [`📋 ${title}`];
+            const metaParts = [];
+            if (vehicle) metaParts.push(`🚛 Авто: ${vehicle}`);
+            if (departure || arrival) {
+                metaParts.push(`📅 ${departure ? formatDisplayDate(departure) : '—'} — ${arrival ? formatDisplayDate(arrival) : '—'}`);
+            }
+            if (metaParts.length > 0) reportLines.push(metaParts.join(' | '));
+
+            if (hasAnyCash) {
+                reportLines.push('', '💼 КАСА РЕЙСУ (ОТРИМАНО / ЗАЛИШОК):');
+                for (const c of CASH_CURRENCIES) {
+                    const rec = getReceivedAmount(c.code);
+                    const sp = getSpentAmount(c.code);
+                    if (rec !== 0 || sp !== 0) {
+                        const rem = rec - Math.abs(sp);
+                        reportLines.push(`• ${c.name}: отримано ${formatCurrencyAmount(rec, c.code)} | витрати ${formatCurrencyAmount(sp, c.code)} | залишок ${formatCurrencyAmount(rem, c.code)}`);
+                    }
+                }
+            }
+
+            if (currencies.length > 0) {
+                reportLines.push('', '📊 ПІДСУМКИ ВИТРАТ:');
+                for (const curr of currencies) {
+                    const data = summary[curr];
+                    reportLines.push(`• Всього ${CURRENCY_META[curr]?.label || curr}: ${formatCurrencyAmount(data.total, curr)}`);
+                    for (const gEntry of Object.values(data.byGroup)) {
+                        reportLines.push(`   - ${gEntry.group.shortName || gEntry.group.name}: ${formatCurrencyAmount(gEntry.total, curr)}`);
+                    }
+                }
+            }
+
+            if (noteText) {
+                reportLines.push('', '📝 ДЕТАЛІ:', noteText);
+            }
+
+            const tempArea = document.createElement('textarea');
+            tempArea.value = reportLines.join('\n');
+            tempArea.style.position = 'fixed';
+            tempArea.style.left = '-9999px';
+            document.body.appendChild(tempArea);
+            tempArea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Готовий звіт скопійовано!');
+            } catch (err) {
+                showToast('Не вдалося скопіювати');
+            }
+            document.body.removeChild(tempArea);
+        }
+
+        // =========================================================
+        // 7. КЕРУВАННЯ ПІДГРУПАМИ, ОЧИЩЕННЯ ТА ТЕМА
+        // =========================================================
+        function openGroupsModal() {
+            renderGroupsEditor();
+            document.getElementById('groupsModal').classList.add('open');
+        }
+
+        function closeGroupsModal() {
+            document.getElementById('groupsModal').classList.remove('open');
+        }
+
+        function renderGroupsEditor() {
+            const container = document.getElementById('groupsEditorList');
+            container.innerHTML = state.groups.map((group, idx) => {
+                const toneClass = `tone-${group.color || 'amber'}`;
+                return `
+                    <div class="${toneClass}" style="padding:10px 12px; border-radius:14px; border-width:1px; border-style:solid; display:flex; flex-direction:column; gap:6px;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                            <div style="display:flex; align-items:center; gap:6px; flex:1;">
+                                <span class="group-dot"></span>
+                                <input type="text" value="${escapeHtml(group.name)}" onchange="updateGroupName(${idx}, this.value)"
+                                    style="font-weight:700; font-size:13px; background:transparent; border:none; border-bottom:1px dashed currentColor; outline:none; width:100%;">
+                            </div>
+                            ${state.groups.length > 1 ? `<button type="button" onclick="deleteGroup(${idx})" style="font-size:11px; color:#ef4444; font-weight:700;">Видалити</button>` : ''}
+                        </div>
+                        <textarea rows="2" onchange="updateGroupKeywords(${idx}, this.value)" class="form-input" style="font-size:12px;">${escapeHtml(group.keywords.join(', '))}</textarea>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateGroupName(idx, newName) {
+            const trimmed = newName.trim();
+            if (!trimmed) return;
+            state.groups[idx].name = trimmed;
+            state.groups[idx].shortName = trimmed;
+            saveGroupsAndRefresh();
+        }
+
+        function updateGroupKeywords(idx, rawKeywords) {
+            state.groups[idx].keywords = rawKeywords.split(',').map(k => k.trim().toLowerCase()).filter(Boolean);
+            saveGroupsAndRefresh();
+        }
+
+        function addNewGroup() {
+            const nameInput = document.getElementById('newGroupName');
+            const kwInput = document.getElementById('newGroupKeywords');
+            const name = nameInput.value.trim();
+            if (!name) {
+                showToast('Введіть назву підгрупи');
+                return;
+            }
+
+            const colors = ['amber', 'blue', 'emerald', 'purple', 'rose'];
+            const keywords = kwInput.value.split(',').map(k => k.trim().toLowerCase()).filter(Boolean);
+            if (keywords.length === 0) keywords.push(name.toLowerCase());
+
+            state.groups.push({
+                id: 'grp_' + Date.now(),
+                name,
+                shortName: name,
+                color: colors[state.groups.length % colors.length],
+                keywords
+            });
+
+            nameInput.value = '';
+            kwInput.value = '';
+            saveGroupsAndRefresh();
+            renderGroupsEditor();
+            showToast(`Підгрупу «${name}» додано`);
+        }
+
+        function deleteGroup(idx) {
+            state.groups.splice(idx, 1);
+            clearFilter();
+            saveGroupsAndRefresh();
+            renderGroupsEditor();
+        }
+
+        function resetDefaultGroups() {
+            state.groups = JSON.parse(JSON.stringify(DEFAULT_GROUPS));
+            clearFilter();
+            saveGroupsAndRefresh();
+            renderGroupsEditor();
+            showToast('Стандартні підгрупи відновлено');
+        }
+
+        function saveGroupsAndRefresh() {
+            persistAllState();
+            renderQuickGroupTags();
+            processNote();
+        }
+
+        function askClearNote() {
+            document.getElementById('clearConfirmModal').classList.add('open');
+        }
+
+        function closeClearModal() {
+            document.getElementById('clearConfirmModal').classList.remove('open');
+        }
+
+        function confirmClearNote() {
+            document.getElementById('noteInput').value = '';
+            if (document.getElementById('clearTripMetaCheckbox')?.checked) {
+                document.getElementById('departureDate').value = '';
+                document.getElementById('vehicleNumber').value = '';
+                document.getElementById('arrivalDate').value = '';
+            }
+            if (document.getElementById('clearReceivedCashCheckbox')?.checked) {
+                state.receivedCash = { EUR: '', PLN: '', UAH: '', USD: '' };
+                CASH_CURRENCIES.forEach(c => {
+                    const inp = document.getElementById(`receivedInput-${c.code}`);
+                    if (inp) inp.value = '';
+                });
+            }
+            clearFilter();
+            persistAllState();
+            processNote();
+            closeClearModal();
+            document.getElementById('noteInput').focus();
+            showToast('Нотатку очищено');
+        }
+
+        function applyThemeClass(mode) {
+            const html = document.documentElement;
+            const sun = document.getElementById('themeIconSun');
+            const moon = document.getElementById('themeIconMoon');
+            if (mode === 'dark') {
+                html.classList.add('dark');
+                html.classList.remove('light');
+                if (sun) sun.classList.remove('hidden');
+                if (moon) moon.classList.add('hidden');
+            } else {
+                html.classList.add('light');
+                html.classList.remove('dark');
+                if (sun) sun.classList.add('hidden');
+                if (moon) moon.classList.remove('hidden');
+            }
+        }
+
+        function toggleTheme() {
+            const isDark = document.documentElement.classList.contains('dark');
+            applyThemeClass(isDark ? 'light' : 'dark');
+            persistAllState();
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 2200);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function getPluralRecords(n) {
+            const mod10 = n % 10;
+            const mod100 = n % 100;
+            if (mod10 === 1 && mod100 !== 11) return 'запис';
+            if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'записи';
+            return 'записів';
+        }
+
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+<script src="trips.js"></script>
 </body>
 </html>
