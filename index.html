@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Нотатки витрат</title>
+  <style>
+    :root {
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --line: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --bad: #b91c1c;
+      --bad-bg: #fee2e2;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      --radius: 14px;
+    }
+
+    body.dark {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #0f172a;
+      --line: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --ok: #4ade80;
+      --ok-bg: rgba(74, 222, 128, 0.14);
+      --bad: #f87171;
+      --bad-bg: rgba(248, 113, 113, 0.14);
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 12px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+
+    .app {
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .title-input {
+      font-size: 18px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      padding: 4px 6px;
+      border-radius: 8px;
+      min-width: 180px;
+      flex: 1;
+    }
+
+    .title-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: var(--surface-2);
+    }
+
+    .actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .trip-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 3px;
+      text-transform: uppercase;
+    }
+
+    .field input {
+      width: 100%;
+      padding: 7px 8px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .tab-btn {
+      padding: 8px 4px;
+      text-align: center;
+      font-size: 12px;
+      border-radius: 10px;
+    }
+
+    .tab-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .stat {
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px;
+    }
+
+    .stat .k { font-size: 11px; color: var(--muted); }
+    .stat .v { font-size: 15px; font-weight: 700; margin-top: 2px; }
+    .ok { color: var(--ok); }
+    .bad { color: var(--bad); }
+
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .summary-table th, .summary-table td {
+      padding: 7px 6px;
+      border-bottom: 1px solid var(--line);
+      text-align: right;
+    }
+
+    .summary-table th:first-child, .summary-table td:first-child {
+      text-align: left;
+      font-weight: 600;
+    }
+
+    .quick-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 150px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 15px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+
+    .subgroups-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .sub-card {
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+
+    .sub-card.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .parsed-list {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .parsed-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      font-size: 13px;
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px;
+      width: 100%;
+      max-width: 460px;
+    }
+
+    .status-note {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="topbar">
+        <input id="noteTitle" class="title-input" type="text" value="Поїздка • Витрати" />
+        <div class="actions">
+          <button id="btnGroups" type="button">Групи</button>
+          <button id="btnCopy" class="primary" type="button">Звіт</button>
+          <button id="btnClear" type="button">Очистити</button>
+          <button id="btnTheme" type="button">Тема</button>
+        </div>
+      </div>
+
+      <div class="trip-grid">
+        <div class="field">
+          <label for="depDate">Виїзд</label>
+          <input id="depDate" type="date" />
+        </div>
+        <div class="field">
+          <label for="carPlate">Номер авто</label>
+          <input id="carPlate" type="text" placeholder="BC1234AA" />
+        </div>
+        <div class="field">
+          <label for="arrDate">Приїзд</label>
+          <input id="arrDate" type="date" />
+        </div>
+      </div>
+      <div id="saveStatus" class="status-note">Автозбереження активне</div>
+    </div>
+
+    <div class="card">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="EUR" type="button">Євро €</button>
+        <button class="tab-btn" data-tab="PLN" type="button">Злотий zł</button>
+        <button class="tab-btn" data-tab="UAH" type="button">Гривня ₴</button>
+        <button class="tab-btn" data-tab="USD" type="button">Долар $</button>
+        <button class="tab-btn" data-tab="ALL" type="button">Залишок ∑</button>
+      </div>
+
+      <div id="pane-EUR" class="tab-pane active">
+        <div class="field">
+          <label for="rec-EUR">Отримано на рейс (€)</label>
+          <input id="rec-EUR" type="text" inputmode="decimal" placeholder="напр. 500 або 300+200" />
+        </div>
+        <div class="stats" id="stats-EUR"></div>
+      </div>
+
+      <div id="pane-PLN" class="tab-pane">
+        <div class="field">
+          <label for="rec-PLN">Отримано на рейс (zł)</label>
+          <input id="rec-PLN" type="text" inputmode="decimal" placeholder="напр. 2000 або 1000+1000" />
+        </div>
+        <div class="stats" id="stats-PLN"></div>
+      </div>
+
+      <div id="pane-UAH" class="tab-pane">
+        <div class="field">
+          <label for="rec-UAH">Отримано на рейс (₴)</label>
+          <input id="rec-UAH" type="text" inputmode="decimal" placeholder="напр. 10000 або 5000+5000" />
+        </div>
+        <div class="stats" id="stats-UAH"></div>
+      </div>
+
+      <div id="pane-USD" class="tab-pane">
+        <div class="field">
+          <label for="rec-USD">Отримано на рейс ($)</label>
+          <input id="rec-USD" type="text" inputmode="decimal" placeholder="напр. 400 або 200+200" />
+        </div>
+        <div class="stats" id="stats-USD"></div>
+      </div>
+
+      <div id="pane-ALL" class="tab-pane">
+        <table class="summary-table">
+          <thead>
+            <tr>
+              <th>Валюта</th>
+              <th>Отримано</th>
+              <th>Витрати</th>
+              <th>Залишок</th>
+            </tr>
+          </thead>
+          <tbody id="summaryBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="quick-bar">
+        <button type="button" data-ins="-">-</button>
+        <button type="button" data-ins="€\n">€</button>
+        <button type="button" data-ins="zł\n">zł</button>
+        <button type="button" data-ins="₴\n">₴</button>
+        <button type="button" data-ins="$\n">$</button>
+        <button type="button" data-ins=" #дорога">#дорога</button>
+        <button type="button" data-ins=" #авто">#авто</button>
+      </div>
+      <textarea id="notesInput" placeholder="їда-30€&#10;готель-20€&#10;портові форд-250€&#10;портові мазда - 300€&#10;їда-30zł&#10;заправка-3000₴"></textarea>
+      <div class="subgroups-grid" id="subgroupsGrid"></div>
+      <div class="parsed-list" id="parsedList"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="groupsModal">
+    <div class="modal">
+      <h3 style="margin-top:0;">Налаштування підгруп і ключових слів</h3>
+      <div class="field">
+        <label for="g1Name">Підгрупа 1 (назва)</label>
+        <input id="g1Name" type="text" />
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <label for="g1Keys">Ключові слова Підгрупи 1 (через кому)</label>
+        <input id="g1Keys" type="text" />
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <label for="g2Name">Підгрупа 2 (назва)</label>
+        <input id="g2Name" type="text" />
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <label for="g2Keys">Ключові слова Підгрупи 2 (через кому)</label>
+        <input id="g2Keys" type="text" />
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+        <button id="btnCloseModal" type="button">Скасувати</button>
+        <button id="btnSaveGroups" class="primary" type="button">Зберегти</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CURRENCIES = {
+      EUR: { label: 'Євро', sym: '€', after: true },
+      PLN: { label: 'Злотий', sym: 'zł', after: true },
+      UAH: { label: 'Гривня', sym: '₴', after: true },
+      USD: { label: 'Долар', sym: '$', after: false }
+    };
+
+    const DEFAULT_STATE = {
+      title: 'Поїздка • Витрати',
+      depDate: '',
+      carPlate: '',
+      arrDate: '',
+      rawText: 'їда-30€\nготель-20€\nпортові форд-250€\nпортові мазда - 300€\nїда-30zł\nзаправка-3000₴',
+      received: { EUR: '', PLN: '', UAH: '', USD: '' },
+      activeTab: 'EUR',
+      activeFilter: null,
+      dark: false,
+      groups: {
+        g1: { name: 'Дорога / Особисті', keys: ['їда', 'готель', 'таксі', 'кава', 'дорога', '#дорога'] },
+        g2: { name: 'Авто / Портові', keys: ['портові', 'форд', 'мазда', 'авто', 'заправка', 'дп', 'лп', '#авто'] },
+        other: { name: 'Інше', keys: [] }
+      }
+    };
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        if (location.hash && location.hash.startsWith('#state=')) {
+          const decoded = decodeURIComponent(location.hash.slice(7));
+          return mergeState(JSON.parse(decoded));
+        }
+      } catch (_) {}
+      try {
+        if (window.name && window.name.startsWith('EXP_NOTES_V1:')) {
+          const raw = window.name.slice('EXP_NOTES_V1:'.length);
+          return mergeState(JSON.parse(raw));
+        }
+      } catch (_) {}
+      try {
+        const ls = localStorage.getItem('expense_notes_v1');
+        if (ls) return mergeState(JSON.parse(ls));
+      } catch (_) {}
+      return structuredClone(DEFAULT_STATE);
+    }
+
+    function mergeState(parsed) {
+      return {
+        ...structuredClone(DEFAULT_STATE),
+        ...parsed,
+        received: { ...structuredClone(DEFAULT_STATE.received), ...(parsed.received || {}) },
+        groups: {
+          g1: { ...structuredClone(DEFAULT_STATE.groups.g1), ...(parsed.groups?.g1 || {}) },
+          g2: { ...structuredClone(DEFAULT_STATE.groups.g2), ...(parsed.groups?.g2 || {}) },
+          other: { ...structuredClone(DEFAULT_STATE.groups.other), ...(parsed.groups?.other || {}) }
+        }
+      };
+    }
+
+    function saveState() {
+      try {
+        const serialized = JSON.stringify(state);
+        try { localStorage.setItem('expense_notes_v1', serialized); } catch (_) {}
+        try { window.name = 'EXP_NOTES_V1:' + serialized; } catch (_) {}
+        try {
+          if (serialized.length < 60000) {
+            history.replaceState(null, '', '#state=' + encodeURIComponent(serialized));
+          }
+        } catch (_) {}
+        document.getElementById('saveStatus').textContent = 'Збережено (' + new Date().toLocaleTimeString().slice(0, 5) + ')';
+      } catch (_) {}
+    }
+
+    function evalMathInput(str) {
+      if (!str) return 0;
+      const clean = String(str).replace(',', '.').replace(/[^0-9+\-.]/g, '');
+      if (!clean) return 0;
+      const parts = clean.match(/[+-]?\d*\.?\d+/g);
+      if (!parts) return 0;
+      return parts.reduce((acc, n) => acc + (parseFloat(n) || 0), 0);
+    }
+
+    function parseLine(line) {
+      const trimmed = line.trim();
+      if (!trimmed) return null;
+
+      let currency = null;
+      if (/€|\beur\b|євро/i.test(trimmed)) currency = 'EUR';
+      else if (/zł|\bzloty\b|\bpln\b|злотих|злотий/i.test(trimmed)) currency = 'PLN';
+      else if (/₴|\bгрн\b|\buah\b|гривень|гривні/i.test(trimmed)) currency = 'UAH';
+      else if (/\$|\busd\b|долар/i.test(trimmed)) currency = 'USD';
+
+      // Прибираємо дефіс-розділювач між назвою та сумою (напр. "їда-30€" -> "їда 30€", "портові мазда - 300€" -> "портові мазда  300€")
+      const normalizedForNum = trimmed
+        .replace(/([A-Za-zА-Яа-яІіЇїЄєҐґ#]+)\s*-\s*(?=\d)/g, '$1 ')
+        .replace(/-\s*(?=\d)/g, ' ');
+
+      const numMatch = normalizedForNum.match(/\d+(?:[.,]\d+)?/);
+      if (!numMatch || !currency) return null;
+
+      const amount = parseFloat(numMatch[0].replace(',', '.'));
+      if (isNaN(amount)) return null;
+
+      const lower = trimmed.toLowerCase();
+      let groupKey = 'other';
+      const g1Keys = state.groups.g1.keys.map(k => k.trim().toLowerCase()).filter(Boolean);
+      const g2Keys = state.groups.g2.keys.map(k => k.trim().toLowerCase()).filter(Boolean);
+
+      if (g1Keys.some(k => lower.includes(k))) groupKey = 'g1';
+      else if (g2Keys.some(k => lower.includes(k))) groupKey = 'g2';
+
+      const comment = trimmed
+        .replace(/#[A-Za-zА-Яа-яІіЇїЄєҐґ0-9_]+/g, '')
+        .replace(/\d+(?:[.,]\d+)?\s*(?:€|zł|₴|\$|eur|pln|uah|usd|грн)?/gi, '')
+        .replace(/(?:€|zł|₴|\$)\s*\d+(?:[.,]\d+)?/gi, '')
+        .replace(/[-–—]+$/g, '')
+        .trim() || 'Витрата';
+
+      return { raw: trimmed, comment, amount, currency, groupKey };
+    }
+
+    function fmtMoney(val, curr) {
+      const meta = CURRENCIES[curr];
+      const absVal = Math.abs(val);
+      const formattedNum = Number.isInteger(absVal)
+        ? absVal.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+        : absVal.toFixed(2).replace('.', ',');
+      const sign = val < 0 ? '-' : '';
+      return meta.after ? `${sign}${formattedNum} ${meta.sym}` : `${sign}${meta.sym}${formattedNum}`;
+    }
+
+    function renderAll() {
+      document.body.classList.toggle('dark', !!state.dark);
+      document.getElementById('noteTitle').value = state.title;
+      document.getElementById('depDate').value = state.depDate;
+      document.getElementById('carPlate').value = state.carPlate;
+      document.getElementById('arrDate').value = state.arrDate;
+      document.getElementById('notesInput').value = state.rawText;
+
+      for (const c of Object.keys(CURRENCIES)) {
+        const el = document.getElementById('rec-' + c);
+        if (el && document.activeElement !== el) {
+          el.value = state.received[c] || '';
+        }
+      }
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
+      });
+      document.querySelectorAll('.tab-pane').forEach(pane => {
+        pane.classList.toggle('active', pane.id === 'pane-' + state.activeTab);
+      });
+
+      const items = state.rawText.split('\n').map(parseLine).filter(Boolean);
+      const totals = { EUR: 0, PLN: 0, UAH: 0, USD: 0 };
+      const byGroupCurr = {
+        EUR: { g1: 0, g2: 0, other: 0 },
+        PLN: { g1: 0, g2: 0, other: 0 },
+        UAH: { g1: 0, g2: 0, other: 0 },
+        USD: { g1: 0, g2: 0, other: 0 }
+      };
+
+      for (const it of items) {
+        totals[it.currency] += it.amount;
+        byGroupCurr[it.currency][it.groupKey] += it.amount;
+      }
+
+      for (const c of Object.keys(CURRENCIES)) {
+        const recVal = evalMathInput(state.received[c]);
+        const expVal = totals[c];
+        const remVal = recVal - expVal;
+        const statsEl = document.getElementById('stats-' + c);
+        statsEl.innerHTML = `
+          <div class="stat"><div class="k">Отримано</div><div class="v">${fmtMoney(recVal, c)}</div></div>
+          <div class="stat"><div class="k">Витрати</div><div class="v">${fmtMoney(expVal, c)}</div></div>
+          <div class="stat"><div class="k">Залишок</div><div class="v ${remVal < 0 ? 'bad' : 'ok'}">${fmtMoney(remVal, c)}</div></div>
+        `;
+      }
+
+      const summaryBody = document.getElementById('summaryBody');
+      summaryBody.innerHTML = Object.keys(CURRENCIES).map(c => {
+        const recVal = evalMathInput(state.received[c]);
+        const expVal = totals[c];
+        const remVal = recVal - expVal;
+        return `
+          <tr data-jump-tab="${c}" style="cursor:pointer;">
+            <td>${CURRENCIES[c].label} (${CURRENCIES[c].sym})</td>
+            <td>${fmtMoney(recVal, c)}</td>
+            <td>${fmtMoney(expVal, c)}</td>
+            <td class="${remVal < 0 ? 'bad' : 'ok'}" style="font-weight:700;">${fmtMoney(remVal, c)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      summaryBody.querySelectorAll('tr').forEach(tr => {
+        tr.addEventListener('click', () => {
+          state.activeTab = tr.dataset.jumpTab;
+          saveState();
+          renderAll();
+        });
+      });
+
+      const activeCurr = state.activeTab === 'ALL' ? 'EUR' : state.activeTab;
+      const sgGrid = document.getElementById('subgroupsGrid');
+      const cards = [
+        { key: 'g1', label: `${state.groups.g1.name} (${CURRENCIES[activeCurr].sym})`, sum: byGroupCurr[activeCurr].g1 },
+        { key: 'g2', label: `${state.groups.g2.name} (${CURRENCIES[activeCurr].sym})`, sum: byGroupCurr[activeCurr].g2 },
+        { key: 'all_curr', label: `Усі витрати (${CURRENCIES[activeCurr].sym})`, sum: totals[activeCurr] }
+      ];
+
+      sgGrid.innerHTML = cards.map(card => {
+        const isAct = state.activeFilter === card.key;
+        return `
+          <div class="sub-card ${isAct ? 'active' : ''}" data-filter="${card.key}">
+            <div style="font-size:12px; color:var(--muted);">${card.label}</div>
+            <div style="font-size:16px; font-weight:700; margin-top:2px;">${fmtMoney(card.sum, activeCurr)}</div>
+          </div>
+        `;
+      }).join('');
+
+      sgGrid.querySelectorAll('.sub-card').forEach(el => {
+        el.addEventListener('click', () => {
+          const f = el.dataset.filter;
+          state.activeFilter = state.activeFilter === f ? null : f;
+          saveState();
+          renderAll();
+        });
+      });
+
+      const filteredItems = items.filter(it => {
+        if (state.activeTab !== 'ALL' && it.currency !== state.activeTab) return false;
+        if (state.activeFilter === 'g1') return it.groupKey === 'g1';
+        if (state.activeFilter === 'g2') return it.groupKey === 'g2';
+        return true;
+      });
+
+      const parsedList = document.getElementById('parsedList');
+      parsedList.innerHTML = filteredItems.map(it => {
+        const gLabel = it.groupKey === 'g1' ? state.groups.g1.name : it.groupKey === 'g2' ? state.groups.g2.name : state.groups.other.name;
+        return `
+          <div class="parsed-item">
+            <div>
+              <strong>${it.comment}</strong>
+              <span class="badge">${gLabel}</span>
+            </div>
+            <strong>${fmtMoney(it.amount, it.currency)}</strong>
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('noteTitle').addEventListener('input', e => { state.title = e.target.value; saveState(); });
+    document.getElementById('depDate').addEventListener('change', e => { state.depDate = e.target.value; saveState(); });
+    document.getElementById('carPlate').addEventListener('input', e => {
+      e.target.value = e.target.value.toUpperCase();
+      state.carPlate = e.target.value;
+      saveState();
+    });
+    document.getElementById('arrDate').addEventListener('change', e => { state.arrDate = e.target.value; saveState(); });
+    document.getElementById('notesInput').addEventListener('input', e => { state.rawText = e.target.value; saveState(); renderAll(); });
+
+    for (const c of Object.keys(CURRENCIES)) {
+      document.getElementById('rec-' + c).addEventListener('input', e => {
+        state.received[c] = e.target.value;
+        saveState();
+        renderAll();
+      });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        saveState();
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('.quick-bar button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ta = document.getElementById('notesInput');
+        const ins = btn.dataset.ins;
+        const start = ta.selectionStart ?? ta.value.length;
+        const end = ta.selectionEnd ?? ta.value.length;
+        ta.value = ta.value.slice(0, start) + ins + ta.value.slice(end);
+        ta.focus();
+        const nextPos = start + ins.length;
+        ta.setSelectionRange(nextPos, nextPos);
+        state.rawText = ta.value;
+        saveState();
+        renderAll();
+      });
+    });
+
+    document.getElementById('btnTheme').addEventListener('click', () => {
+      state.dark = !state.dark;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('btnClear').addEventListener('click', () => {
+      if (!confirm('Очистити записи та суми?')) return;
+      state.rawText = '';
+      state.received = { EUR: '', PLN: '', UAH: '', USD: '' };
+      state.activeFilter = null;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('btnCopy').addEventListener('click', async () => {
+      const items = state.rawText.split('\n').map(parseLine).filter(Boolean);
+      const totals = { EUR: 0, PLN: 0, UAH: 0, USD: 0 };
+      const gTotals = {
+        g1: { EUR: 0, PLN: 0, UAH: 0, USD: 0 },
+        g2: { EUR: 0, PLN: 0, UAH: 0, USD: 0 }
+      };
+      for (const it of items) {
+        totals[it.currency] += it.amount;
+        if (it.groupKey === 'g1' || it.groupKey === 'g2') {
+          gTotals[it.groupKey][it.currency] += it.amount;
+        }
+      }
+
+      const lines = [
+        state.title,
+        (state.depDate || state.arrDate || state.carPlate)
+          ? `Рейс: ${state.depDate || '—'} → ${state.arrDate || '—'} | Авто: ${state.carPlate || '—'}`
+          : null,
+        '---'
+      ].filter(Boolean);
+
+      for (const c of Object.keys(CURRENCIES)) {
+        const rec = evalMathInput(state.received[c]);
+        const exp = totals[c];
+        const rem = rec - exp;
+        if (rec || exp) {
+          lines.push(`${CURRENCIES[c].label}: отримано ${fmtMoney(rec, c)}, витрати ${fmtMoney(exp, c)}, залишок ${fmtMoney(rem, c)}`);
+          lines.push(`  • ${state.groups.g1.name}: ${fmtMoney(gTotals.g1[c], c)}`);
+          lines.push(`  • ${state.groups.g2.name}: ${fmtMoney(gTotals.g2[c], c)}`);
+        }
+      }
+
+      const text = lines.join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        alert('Звіт скопійовано в буфер обміну.');
+      } catch (_) {
+        prompt('Скопіюй звіт:', text);
+      }
+    });
+
+    const modal = document.getElementById('groupsModal');
+    document.getElementById('btnGroups').addEventListener('click', () => {
+      document.getElementById('g1Name').value = state.groups.g1.name;
+      document.getElementById('g1Keys').value = state.groups.g1.keys.join(', ');
+      document.getElementById('g2Name').value = state.groups.g2.name;
+      document.getElementById('g2Keys').value = state.groups.g2.keys.join(', ');
+      modal.classList.add('open');
+    });
+    document.getElementById('btnCloseModal').addEventListener('click', () => modal.classList.remove('open'));
+    document.getElementById('btnSaveGroups').addEventListener('click', () => {
+      state.groups.g1.name = document.getElementById('g1Name').value.trim() || DEFAULT_STATE.groups.g1.name;
+      state.groups.g1.keys = document.getElementById('g1Keys').value.split(',').map(s => s.trim()).filter(Boolean);
+      state.groups.g2.name = document.getElementById('g2Name').value.trim() || DEFAULT_STATE.groups.g2.name;
+      state.groups.g2.keys = document.getElementById('g2Keys').value.split(',').map(s => s.trim()).filter(Boolean);
+      modal.classList.remove('open');
+      saveState();
+      renderAll();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
