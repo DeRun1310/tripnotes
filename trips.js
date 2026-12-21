@@ -1,0 +1,431 @@
+/* Рейси: список збережених рейсів (IndexedDB) + PWA. Підключається до index.html одним рядком. */
+(function () {
+  'use strict';
+  const DB_NAME = 'tripnotes_db', STORE = 'trips', CUR_KEY = 'tripnotes_current_trip';
+  let db = null, curId = localStorage.getItem(CUR_KEY) || null, curCreated = Date.now();
+  let saveTimer = null, query = '', sortMode = 'dep_desc';
+  const $ = id => document.getElementById(id);
+  const PORT_ROWS = 12;
+  const emptyPorts = () => Array.from({ length: PORT_ROWS }, () => ({ brand: '', vin: '', sum: '', client: '', type: '', cur: 'EUR' }));
+  let ports = emptyPorts();
+  function normPorts(p) {
+    const e = emptyPorts();
+    if (Array.isArray(p)) p.slice(0, PORT_ROWS).forEach((r, i) => { e[i] = { ...e[i], ...(r || {}) }; });
+    return e;
+  }
+  const numOf = s => { const v = parseFloat(String(s || '').replace(/\s/g, '').replace(',', '.')); return isNaN(v) ? 0 : v; };
+  const CUR_ORDER = ['EUR', 'PLN', 'UAH', 'USD'];
+  const curKeys = o => CUR_ORDER.filter(c => o[c]);
+  function portsSummary(p) {
+    let n = 0; const byCur = {};
+    (p || []).forEach(r => {
+      if (!r) return;
+      if (r.brand || r.vin || r.sum || r.client) n++;
+      const v = numOf(r.sum);
+      if (!(v > 0)) return;
+      const c = r.cur || 'EUR';
+      const b = byCur[c] || (byCur[c] = { firm: 0, person: 0, other: 0, total: 0 });
+      if (r.type === 'firm') b.firm += v; else if (r.type === 'person') b.person += v; else b.other += v;
+      b.total += v;
+    });
+    return { n, byCur };
+  }
+  function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveCurrent, 300); }
+  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+
+  /* ---------- IndexedDB ---------- */
+  function openDb() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  }
+  function tx(mode, fn) {
+    return new Promise((res, rej) => {
+      const t = db.transaction(STORE, mode);
+      const req = fn(t.objectStore(STORE));
+      t.oncomplete = () => res(req && req.result);
+      t.onerror = () => rej(t.error);
+    });
+  }
+  const getAll = () => tx('readonly', s => s.getAll());
+  const getOne = id => tx('readonly', s => s.get(id));
+  const put = t => tx('readwrite', s => s.put(t));
+  const del = id => tx('readwrite', s => s.delete(id));
+
+  /* ---------- Поточний рейс ---------- */
+  function readCurrent() {
+    return {
+      title: $('noteTitle').value,
+      departure: $('departureDate').value,
+      vehicle: $('vehicleNumber').value,
+      arrival: $('arrivalDate').value,
+      note: $('noteInput').value,
+      received: { ...state.receivedCash },
+      ports: ports.map(r => ({ ...r }))
+    };
+  }
+  async function saveCurrent() {
+    if (!db || !curId) return;
+    await put({ id: curId, ...readCurrent(), createdAt: curCreated, updatedAt: Date.now() });
+  }
+  function applyTrip(t) {
+    curId = t.id; curCreated = t.createdAt || Date.now();
+    localStorage.setItem(CUR_KEY, curId);
+    $('noteTitle').value = t.title || '';
+    $('departureDate').value = t.departure || '';
+    $('vehicleNumber').value = t.vehicle || '';
+    $('arrivalDate').value = t.arrival || '';
+    $('noteInput').value = t.note || '';
+    state.receivedCash = { EUR: '', PLN: '', UAH: '', USD: '', ...(t.received || {}) };
+    CASH_CURRENCIES.forEach(c => { $('receivedInput-' + c.code).value = state.receivedCash[c.code] || ''; });
+    ports = normPorts(t.ports); fillPorts();
+    clearFilter();
+    processNote();
+  }
+  async function openTrip(id) {
+    await saveCurrent();
+    const t = await getOne(id);
+    if (t) applyTrip(t);
+    hideList();
+    window.scrollTo(0, 0);
+  }
+  async function newTrip() {
+    await saveCurrent();
+    const t = { id: 't' + Date.now(), title: 'Рейс', departure: today(), vehicle: '', arrival: '', note: '', received: {}, createdAt: Date.now(), updatedAt: Date.now() };
+    await put(t); applyTrip(t); hideList();
+    $('vehicleNumber').focus();
+  }
+  async function duplicateTrip(id) {
+    await saveCurrent();
+    const t = await getOne(id); if (!t) return;
+    await put({ ...t, id: 't' + Date.now(), title: (t.title || 'Рейс') + ' (копія)', createdAt: Date.now(), updatedAt: Date.now() });
+    renderList();
+  }
+  async function deleteTrip(id) {
+    if (!confirm('Видалити цей рейс назавжди?')) return;
+    await del(id);
+    if (id === curId) {
+      const rest = await getAll();
+      if (rest.length) applyTrip(rest[0]); else { curId = null; await newTrip(); return; }
+    }
+    renderList();
+  }
+
+  /* ---------- Резервна копія ---------- */
+  async function exportAll() {
+    await saveCurrent();
+    const data = JSON.stringify({ app: 'tripnotes', v: 1, trips: await getAll() });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    a.download = `reysy_backup_${today()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    showToast('Резервну копію збережено');
+  }
+  function importAll(file) {
+    const r = new FileReader();
+    r.onload = async () => {
+      try {
+        const d = JSON.parse(r.result);
+        const list = Array.isArray(d) ? d : d.trips;
+        if (!Array.isArray(list)) throw 0;
+        for (const t of list) if (t && t.id) await put(t);
+        showToast(`Імпортовано рейсів: ${list.length}`);
+        renderList();
+      } catch (e) { showToast('Невірний файл копії'); }
+    };
+    r.readAsText(file);
+  }
+
+  /* ---------- Екран списку ---------- */
+  function summarize(t) {
+    const spent = {};
+    parseNoteText(t.note || '').forEach(e => { spent[e.currency] = (spent[e.currency] || 0) + e.amount; });
+    const out = [];
+    CASH_CURRENCIES.forEach(c => {
+      const r = parseReceivedExpression((t.received || {})[c.code]);
+      const s = spent[c.code] || 0;
+      if (!r && !s) return;
+      const rem = r - s;
+      out.push(`<span class="tp-chip ${rem < 0 ? 'neg' : rem > 0 ? 'pos' : ''}">${formatCurrencyAmount(s, c.code)} · зал. ${formatCurrencyAmount(rem, c.code)}</span>`);
+    });
+    if (spent.NONE) out.push(`<span class="tp-chip">${formatNumber(spent.NONE)} без валюти</span>`);
+    const ps = portsSummary(t.ports);
+    if (ps.n) out.push(`<span class="tp-chip">Портові: ${ps.n}${curKeys(ps.byCur).map(c => ' · ' + formatCurrencyAmount(ps.byCur[c].total, c)).join('')}</span>`);
+    return out.join('') || '<span class="tp-chip">порожньо</span>';
+  }
+
+  async function renderList() {
+    const box = $('tpList'); if (!box) return;
+    let all = await getAll();
+    const q = query.trim().toLowerCase();
+    if (q) all = all.filter(t => [t.vehicle, t.title, formatDisplayDate(t.departure), formatDisplayDate(t.arrival), (t.ports || []).map(r => [r.brand, r.vin, r.client].join(' ')).join(' ')].join(' ').toLowerCase().includes(q));
+    const dep = t => t.departure || '';
+    const sorters = {
+      dep_desc: (a, b) => dep(b).localeCompare(dep(a)) || b.updatedAt - a.updatedAt,
+      dep_asc: (a, b) => dep(a).localeCompare(dep(b)),
+      veh: (a, b) => (a.vehicle || '').localeCompare(b.vehicle || '') || dep(b).localeCompare(dep(a))
+    };
+    all.sort(sorters[sortMode]);
+    $('tpCount').textContent = `${all.length} ${all.length === 1 ? 'рейс' : 'рейсів'}`;
+    if (!all.length) { box.innerHTML = '<div class="tp-empty">Рейсів не знайдено</div>'; return; }
+    box.innerHTML = all.map(t => `
+      <div class="tp-card ${t.id === curId ? 'cur' : ''}" data-id="${t.id}" data-act="open">
+        <div class="tp-row">
+          <span class="tp-veh">${escapeHtml(t.vehicle || 'Без номера')}</span>
+          <span class="tp-dates">${formatDisplayDate(t.departure) || '—'} → ${formatDisplayDate(t.arrival) || '—'}</span>
+        </div>
+        <div class="tp-title">${escapeHtml(t.title || '')}</div>
+        <div class="tp-chips">${summarize(t)}</div>
+        <div class="tp-actions">
+          <button type="button" data-act="dup" data-id="${t.id}">Дублювати</button>
+          <button type="button" data-act="del" data-id="${t.id}" class="danger">Видалити</button>
+        </div>
+      </div>`).join('');
+  }
+  function showList() { renderList(); $('tripsScreen').classList.add('open'); }
+  function hideList() { $('tripsScreen').classList.remove('open'); }
+
+  function buildUi() {
+    const st = document.createElement('style');
+    st.textContent = `
+      #tripsScreen{position:fixed;inset:0;z-index:40;background:var(--bg-page);overflow-y:auto;display:none;padding:12px 12px 48px}
+      #tripsScreen.open{display:block}
+      .tp-wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+      .tp-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+      .tp-head h1{margin:0;font-size:20px;font-weight:800}
+      .tp-tools{display:flex;gap:6px;flex-wrap:wrap}
+      .tp-search{display:flex;gap:6px}
+      .tp-search input,.tp-search select{height:40px;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg-input);padding:0 12px;font-size:14px;color:var(--text-main);outline:none}
+      .tp-search input{flex:1;min-width:0}
+      .tp-count{font-size:12px;color:var(--text-muted)}
+      .tp-card{background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:12px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:6px;cursor:pointer}
+      .tp-card.cur{border-color:var(--accent)}
+      .tp-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+      .tp-veh{font-family:var(--font-mono);font-weight:800;font-size:15px;letter-spacing:.04em}
+      .tp-dates{font-size:12px;color:var(--text-secondary);font-weight:600}
+      .tp-title{font-size:13px;color:var(--text-muted)}
+      .tp-chips{display:flex;flex-wrap:wrap;gap:6px}
+      .tp-chip{font-family:var(--font-mono);font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:8px;background:var(--bg-pill);color:var(--text-secondary)}
+      .tp-chip.pos{background:#ecfdf5;color:#047857}.tp-chip.neg{background:#fef2f2;color:#b91c1c}
+      html.dark .tp-chip.pos{background:rgba(6,78,59,.45);color:#6ee7b7}html.dark .tp-chip.neg{background:rgba(127,29,29,.45);color:#fca5a5}
+      .tp-actions{display:flex;gap:8px;justify-content:flex-end}
+      .tp-actions button{font-size:12px;font-weight:600;padding:5px 10px;border-radius:9px;background:var(--bg-pill);color:var(--text-secondary)}
+      .tp-actions button.danger{color:#dc2626}
+      .tp-empty{text-align:center;color:var(--text-muted);padding:30px 0;font-size:13px}
+      .tp-new{background:var(--accent);color:#fff;font-weight:700;font-size:13px;padding:0 14px;height:38px;border-radius:12px}`;
+    document.head.appendChild(st);
+
+    const s = document.createElement('div');
+    s.id = 'tripsScreen';
+    s.innerHTML = `<div class="tp-wrap">
+      <div class="tp-head"><h1>Рейси</h1>
+        <div class="tp-tools">
+          <button type="button" class="icon-btn" id="tpExport" title="Резервна копія">⬇</button>
+          <button type="button" class="icon-btn" id="tpImport" title="Імпорт">⬆</button>
+          <button type="button" class="tp-new" id="tpNew">+ Новий рейс</button>
+        </div></div>
+      <div class="tp-search">
+        <input id="tpSearch" type="search" placeholder="Пошук: номер авто, дата, назва">
+        <select id="tpSort"><option value="dep_desc">Виїзд ↓</option><option value="dep_asc">Виїзд ↑</option><option value="veh">Авто</option></select>
+      </div>
+      <div class="tp-count" id="tpCount"></div>
+      <div id="tpList" style="display:flex;flex-direction:column;gap:10px"></div>
+      <button type="button" class="btn-secondary" id="tpClose">← Повернутися до рейсу</button>
+      <input type="file" id="tpFile" accept="application/json,.json" class="hidden">
+    </div>`;
+    document.body.appendChild(s);
+
+    $('tpNew').onclick = newTrip;
+    $('tpExport').onclick = exportAll;
+    $('tpImport').onclick = () => $('tpFile').click();
+    $('tpFile').onchange = e => { if (e.target.files[0]) importAll(e.target.files[0]); e.target.value = ''; };
+    $('tpClose').onclick = hideList;
+    $('tpSearch').oninput = e => { query = e.target.value; renderList(); };
+    $('tpSort').onchange = e => { sortMode = e.target.value; renderList(); };
+    $('tpList').onclick = e => {
+      const btn = e.target.closest('[data-act]'); if (!btn) return;
+      const id = btn.dataset.id || btn.closest('[data-id]').dataset.id;
+      if (btn.dataset.act === 'dup') { e.stopPropagation(); duplicateTrip(id); }
+      else if (btn.dataset.act === 'del') { e.stopPropagation(); deleteTrip(id); }
+      else openTrip(id);
+    };
+
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'icon-btn'; b.title = 'Усі рейси';
+    b.innerHTML = '☰<span class="icon-btn-label">Рейси</span>';
+    b.onclick = async () => { await saveCurrent(); showList(); };
+    document.querySelector('.toolbar-actions').prepend(b);
+  }
+
+  /* ---------- Вкладка «Портові» ---------- */
+  function fillPorts() {
+    const card = $('portsCard'); if (!card) return;
+    card.querySelectorAll('.pt-row').forEach(row => {
+      const r = ports[+row.dataset.i];
+      row.querySelectorAll('[data-f]').forEach(el => { el.value = r[el.dataset.f] || (el.dataset.f === 'cur' ? 'EUR' : ''); });
+    });
+    updatePortsTotal();
+  }
+  function updatePortsTotal() {
+    const el = $('ptTotal'); if (!el) return;
+    const sm = portsSummary(ports);
+    const ks = curKeys(sm.byCur);
+    el.innerHTML = ks.length ? ks.map(c => {
+      const b = sm.byCur[c], f = v => formatCurrencyAmount(v, c);
+      return `<div><b>${CURRENCY_META[c].label}</b>: Фірма ${f(b.firm)} · Фізик ${f(b.person)}${b.other ? ' · Без типу ' + f(b.other) : ''} · Разом <b>${f(b.total)}</b></div>`;
+    }).join('') : '<span>Введіть суму, щоб побачити підсумок</span>';
+  }
+  function buildPortsUi() {
+    const st = document.createElement('style');
+    st.textContent = `
+      .pt-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--bg-subcard);border:1px solid var(--border-color)}
+      .pt-tabs button{padding:9px;border-radius:10px;font-weight:700;font-size:13px;color:var(--text-secondary)}
+      .pt-tabs button.on{background:var(--accent);color:#fff}
+      .pt-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+      .pt-head h2{margin:0;font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--text-secondary)}
+      .pt-head button{font-size:12px;font-weight:600;padding:5px 10px;border-radius:9px;background:var(--bg-pill);color:var(--text-secondary)}
+      .pt-row{display:grid;grid-template-columns:22px 1.1fr 1fr .9fr;gap:6px;padding:8px 0;border-top:1px solid var(--border-color);align-items:center}
+      .pt-n{font-size:11px;font-weight:800;color:var(--text-muted);text-align:center;grid-row:1/3}
+            .pt-in{min-width:0;width:100%;height:36px;border-radius:9px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text-main);padding:0 8px;font-size:14px;outline:none}
+      .pt-in.mono{font-family:var(--font-mono);font-weight:700}
+      .pt-in:focus{border-color:var(--accent)}
+      .pt-total{display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--border-color);font-size:13px;color:var(--text-secondary)}`;
+    document.head.appendChild(st);
+
+    const app = document.querySelector('.app-container');
+    const header = app.querySelector('.top-bar');
+    const tabs = document.createElement('div');
+    tabs.className = 'pt-tabs';
+    tabs.innerHTML = '<button type="button" data-v="main" class="on">Витрати</button><button type="button" data-v="ports">Портові</button>';
+    const card = document.createElement('section');
+    card.id = 'portsCard'; card.className = 'card'; card.style.display = 'none';
+    let rows = '';
+    for (let i = 0; i < PORT_ROWS; i++) {
+      rows += `<div class="pt-row" data-i="${i}"><span class="pt-n">${i + 1}</span>
+        <input class="pt-in" data-f="brand" placeholder="Марка" autocomplete="off">
+        <input class="pt-in mono" data-f="vin" placeholder="VIN (4–6 ост.)" maxlength="17" autocomplete="off" spellcheck="false">
+        <input class="pt-in mono" data-f="sum" placeholder="Сума" inputmode="decimal" autocomplete="off">
+        <input class="pt-in pt-client" data-f="client" placeholder="Клієнт" autocomplete="off">
+        <select class="pt-in" data-f="cur"><option value="EUR">€</option><option value="PLN">zł</option><option value="UAH">₴</option><option value="USD">$</option></select>
+        <select class="pt-in" data-f="type"><option value="">—</option><option value="firm">Фірма</option><option value="person">Фізик</option></select></div>`;
+    }
+    card.innerHTML = `<div class="pt-head"><h2>Портові</h2><button type="button" id="ptClear">Очистити</button></div>${rows}<div class="pt-total" id="ptTotal"></div>`;
+    header.after(tabs); tabs.after(card);
+
+    tabs.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const v = b.dataset.v;
+      tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      Array.from(app.children).forEach(ch => {
+        if (ch === header || ch === tabs || ch === card) return;
+        ch.style.display = v === 'main' ? '' : 'none';
+      });
+      card.style.display = v === 'ports' ? '' : 'none';
+    };
+    card.addEventListener('input', e => {
+      const row = e.target.closest('.pt-row'); const f = e.target.dataset.f;
+      if (!row || !f) return;
+      let v = e.target.value;
+      if (f === 'vin') { v = v.toUpperCase(); e.target.value = v; }
+      ports[+row.dataset.i][f] = v;
+      updatePortsTotal(); processNote(); scheduleSave();
+    });
+    $('ptClear').onclick = () => {
+      if (!confirm('Очистити таблицю «Портові» для цього рейсу?')) return;
+      ports = emptyPorts(); fillPorts(); processNote(); scheduleSave();
+    };
+    fillPorts();
+  }
+
+  /* ---------- Портові як витрати ---------- */
+  function addPortsToSummary() {
+    const group = { id: 'ports', name: 'Портові (таблиця)', shortName: 'Портові (табл.)', color: 'rose', keywords: [] };
+    let added = false;
+    ports.forEach(r => {
+      const v = numOf(r.sum);
+      if (!(v > 0)) return;
+      const cur = r.cur || 'EUR', sm = state.lastSummary;
+      if (!sm[cur]) sm[cur] = { currency: cur, total: 0, byGroup: {} };
+      sm[cur].total += v;
+      const g = sm[cur].byGroup.ports || (sm[cur].byGroup.ports = { group, total: 0, count: 0 });
+      g.total += v; g.count++;
+      state.lastParsedEntries.push({ lineIndex: 0, raw: '', amount: v, currency: cur, group,
+        label: [r.brand, r.vin && ('…' + r.vin), r.client].filter(Boolean).join(' · ') || 'Портові' });
+      added = true;
+    });
+    if (!added) return;
+    const n = state.lastParsedEntries.length;
+    $('itemsCountBadge').textContent = `${n} ${getPluralRecords(n)}`;
+    updateAllCashDisplays();
+    renderSummaryCards(state.lastSummary);
+    renderParsedLines(state.lastParsedEntries);
+  }
+  function portsReportText() {
+    const rows = ports.filter(r => numOf(r.sum) > 0 || r.brand || r.vin || r.client);
+    if (!rows.length) return '';
+    const tn = { firm: 'Фірма', person: 'Фізик' };
+    let t = '\n\n🧾 ПОРТОВІ (ТАБЛИЦЯ):';
+    rows.forEach(r => {
+      const v = numOf(r.sum);
+      t += '\n• ' + [r.brand, r.vin && ('VIN …' + r.vin), r.client, v > 0 ? formatCurrencyAmount(v, r.cur || 'EUR') : '', tn[r.type]].filter(Boolean).join(' | ');
+    });
+    const sm = portsSummary(ports);
+    curKeys(sm.byCur).forEach(c => {
+      const b = sm.byCur[c], f = v => formatCurrencyAmount(v, c);
+      t += `\n  ${CURRENCY_META[c].label}: Фірма ${f(b.firm)} | Фізик ${f(b.person)} | Разом ${f(b.total)}`;
+    });
+    return t;
+  }
+  function installHooks() {
+    const origProcess = window.processNote;
+    window.processNote = function () { origProcess.apply(this, arguments); addPortsToSummary(); };
+    const origCopy = window.copyReport;
+    window.copyReport = function () {
+      const origExec = document.execCommand.bind(document);
+      document.execCommand = function (cmd) {
+        if (cmd === 'copy') {
+          const ta = document.querySelector('textarea[style*="-9999px"]');
+          if (ta) { ta.value += portsReportText(); ta.select(); }
+        }
+        return origExec.apply(document, arguments);
+      };
+      try { origCopy.apply(this, arguments); } finally { document.execCommand = origExec; }
+    };
+  }
+
+  /* ---------- Старт ---------- */
+  async function init() {
+    db = await openDb();
+    installHooks();
+    const orig = window.persistAllState;
+    window.persistAllState = function () {
+      orig.apply(this, arguments);
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveCurrent, 300);
+    };
+    const all = await getAll();
+    if (!all.length) {
+      curId = 't' + Date.now(); curCreated = Date.now();
+      localStorage.setItem(CUR_KEY, curId);
+      await saveCurrent();
+    } else {
+      applyTrip(all.find(t => t.id === curId) || all.sort((a, b) => (b.departure || '').localeCompare(a.departure || ''))[0]);
+    }
+    buildUi();
+    buildPortsUi();
+    showList();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  }
+
+  /* ---------- PWA ---------- */
+  const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.json'; document.head.appendChild(l);
+  const m = document.createElement('meta'); m.name = 'theme-color'; m.content = '#f97316'; document.head.appendChild(m);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
