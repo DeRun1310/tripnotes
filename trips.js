@@ -315,14 +315,28 @@
     const card = document.createElement('section');
     card.id = 'portsCard'; card.className = 'card'; card.style.display = 'none';
     card.innerHTML = `<div class="pt-head"><h2>Портові</h2><button type="button" id="ptClear">Очистити</button></div><div id="ptRows"></div><button type="button" id="ptAdd" class="pt-add">+ Додати рядок</button><div class="pt-total" id="ptTotal"></div>`;
-    header.after(tabs); tabs.after(card);
+    // Новий порядок: вкладки → рейс → портові → отримано → блокнот → підсумки → розпізнані рядки
+    const titleRow = app.querySelector('.note-title-row');
+    const tripGrid = app.querySelector('.trip-meta-grid');
+    const tripCard = document.createElement('section');
+    tripCard.className = 'card';
+    tripCard.style.cssText = 'display:flex;flex-direction:column;gap:10px';
+    if (titleRow) tripCard.appendChild(titleRow);
+    if (tripGrid) tripCard.appendChild(tripGrid);
+    const inspector = $('inspectorPanel');
+    if (inspector) inspector.classList.add('card');
+    app.append(...[tabs, tripCard, card,
+      app.querySelector('section[aria-label^="Отримано"]'),
+      app.querySelector('main.note-card'),
+      $('summaryCardsContainer'),
+      inspector].filter(Boolean));
 
     tabs.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       const v = b.dataset.v;
       tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
       Array.from(app.children).forEach(ch => {
-        if (ch === header || ch === tabs || ch === card) return;
+        if (ch === header || ch === tabs || ch === tripCard || ch === card) return;
         ch.style.display = v === 'main' ? '' : 'none';
       });
       card.style.display = v === 'ports' ? '' : 'none';
@@ -395,7 +409,40 @@
     curKeys(sm.byCur).forEach(c => { t += `\n  Разом: ${formatCurrencyAmount(sm.byCur[c].total, c)}`; });
     return t;
   }
+  /* ---------- Суми з плюсом: «Магазин-20€+10€» -> «Магазин-30€» ---------- */
+  function expandSegment(seg) {
+    if (!/\d\s*[^\d\s+,]*\s*\+\s*\d/.test(seg)) return seg;
+    const m = seg.match(/^(\D*?)(\d.*)$/); if (!m) return seg;
+    const prefix = m[1];
+    const t = m[2].match(/^(.*?)((?:\s+#[^\s,]+)*)\s*$/);
+    const core = t[1], tags = t[2];
+    const parts = core.split('+').map(x => x.match(/^\s*(\d+(?:[.,]\d+)?)\s*([^\d\s]*)\s*$/));
+    if (parts.length < 2 || parts.some(x => !x)) return seg;
+    const items = parts.map(x => ({ v: parseFloat(x[1].replace(',', '.')), c: x[2].toLowerCase(), raw: x[2] }));
+    for (let i = 1; i < items.length; i++) if (!items[i].c) { items[i].c = items[i - 1].c; items[i].raw = items[i - 1].raw; }
+    for (let i = items.length - 2; i >= 0; i--) if (!items[i].c) { items[i].c = items[i + 1].c; items[i].raw = items[i + 1].raw; }
+    const sums = new Map();
+    items.forEach(it => {
+      const g = sums.get(it.c) || { v: 0, raw: it.raw };
+      g.v += it.v; sums.set(it.c, g);
+    });
+    return Array.from(sums.values()).map(g => `${prefix}${+g.v.toFixed(2)}${g.raw}${tags}`).join(', ');
+  }
+  function expandSums(text) {
+    return String(text).split(/\r?\n/).map(line =>
+      line.split(/,(?=\s*[^\d\s])/).map(expandSegment).join(', ')
+    ).join('\n');
+  }
   function installHooks() {
+    const origParse = window.parseNoteText;
+    window.parseNoteText = function (text) {
+      const entries = origParse.call(this, expandSums(text));
+      entries.forEach(e => {
+        const clean = e.label.replace(/(?:zł|zl|pln|eur|usd|uah|грн)+$/i, '').replace(/[+\-–—:=\s]+$/, '').trim();
+        if (clean) e.label = clean;
+      });
+      return entries;
+    };
     const origProcess = window.processNote;
     window.processNote = function () { origProcess.apply(this, arguments); addPortsToSummary(); };
     const origCopy = window.copyReport;
