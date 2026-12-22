@@ -459,6 +459,16 @@
     };
   }
 
+  /* ---------- Логотип у шапці додатка ---------- */
+  function brandIcon() {
+    const bi = document.querySelector('.brand-icon');
+    if (!bi) return;
+    bi.innerHTML = '<img src="icon-192.png" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block">';
+    bi.style.background = 'none';
+    bi.style.boxShadow = 'none';
+    bi.style.overflow = 'hidden';
+  }
+
   /* ---------- Старт ---------- */
   async function init() {
     db = await openDb();
@@ -479,6 +489,7 @@
     }
     buildUi();
     buildPortsUi();
+    brandIcon();
     showList();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   }
