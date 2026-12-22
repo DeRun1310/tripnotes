@@ -32,6 +32,31 @@
     });
     return { n, byCur };
   }
+  /* ---------- Фінанси рейсу: зарплата, збитки, дохід ---------- */
+  const round2 = v => Math.round(v * 100) / 100;
+  const newLoss = cur => ({ desc: '', sum: '', cur: cur || 'EUR' });
+  const lossEmpty = r => !(r && (r.desc || r.sum));
+  const emptyFin = () => ({ salary: { sum: '', cur: 'EUR' }, losses: [newLoss()] });
+  let fin = emptyFin();
+  function normFin(f) {
+    const e = emptyFin();
+    if (f && f.salary) e.salary = { sum: f.salary.sum || '', cur: CUR_ORDER.includes(f.salary.cur) ? f.salary.cur : 'EUR' };
+    if (f && Array.isArray(f.losses)) {
+      const l = f.losses.map(r => ({ ...newLoss(), ...(r || {}) }));
+      l.forEach(r => { if (!CUR_ORDER.includes(r.cur)) r.cur = 'EUR'; });
+      while (l.length > 1 && lossEmpty(l[l.length - 1])) l.pop();
+      if (l.length) e.losses = l;
+    }
+    return e;
+  }
+  function finSummary(f) {
+    const by = {};
+    const get = c => by[c] || (by[c] = { sal: 0, loss: 0, net: 0 });
+    if (f && f.salary) { const v = numOf(f.salary.sum); if (v > 0) get(f.salary.cur || 'EUR').sal += v; }
+    ((f && f.losses) || []).forEach(r => { const v = numOf(r && r.sum); if (v > 0) get(r.cur || 'EUR').loss += v; });
+    Object.keys(by).forEach(c => { const b = by[c]; b.sal = round2(b.sal); b.loss = round2(b.loss); b.net = round2(b.sal - b.loss); });
+    return { byCur: by };
+  }
   function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveCurrent, 300); }
   const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 
@@ -66,7 +91,8 @@
       arrival: $('arrivalDate').value,
       note: $('noteInput').value,
       received: { ...state.receivedCash },
-      ports: ports.map(r => ({ ...r }))
+      ports: ports.map(r => ({ ...r })),
+      fin: JSON.parse(JSON.stringify(fin))
     };
   }
   async function saveCurrent() {
@@ -84,6 +110,7 @@
     state.receivedCash = { EUR: '', PLN: '', UAH: '', USD: '', ...(t.received || {}) };
     CASH_CURRENCIES.forEach(c => { $('receivedInput-' + c.code).value = state.receivedCash[c.code] || ''; });
     ports = normPorts(t.ports); fillPorts();
+    fin = normFin(t.fin); fillFin();
     clearFilter();
     processNote();
   }
@@ -157,12 +184,20 @@
     if (spent.NONE) out.push(`<span class="tp-chip">${formatNumber(spent.NONE)} без валюти</span>`);
     const ps = portsSummary(t.ports);
     if (ps.n) out.push(`<span class="tp-chip">Портові: ${ps.n}${curKeys(ps.byCur).map(c => ' · ' + formatCurrencyAmount(ps.byCur[c].total, c)).join('')}</span>`);
+    const fs = finSummary(t.fin);
+    curKeys(fs.byCur).forEach(c => {
+      const b = fs.byCur[c];
+      if (b.loss) out.push(`<span class="tp-chip neg">Збитки ${formatCurrencyAmount(b.loss, c)}</span>`);
+      if (b.sal || b.loss) out.push(`<span class="tp-chip ${b.net < 0 ? 'neg' : 'pos'}">Дохід ${formatCurrencyAmount(b.net, c)}</span>`);
+    });
     return out.join('') || '<span class="tp-chip">порожньо</span>';
   }
 
   async function renderList() {
     const box = $('tpList'); if (!box) return;
     let all = await getAll();
+    refreshYears(all);
+    all = all.filter(inPeriod);
     const q = query.trim().toLowerCase();
     if (q) all = all.filter(t => [t.vehicle, t.title, formatDisplayDate(t.departure), formatDisplayDate(t.arrival), (t.ports || []).map(r => [r.brand, r.vin, r.client].join(' ')).join(' ')].join(' ').toLowerCase().includes(q));
     const dep = t => t.departure || '';
@@ -172,6 +207,7 @@
       veh: (a, b) => (a.vehicle || '').localeCompare(b.vehicle || '') || dep(b).localeCompare(dep(a))
     };
     all.sort(sorters[sortMode]);
+    renderFinPin(all);
     $('tpCount').textContent = `${all.length} ${all.length === 1 ? 'рейс' : 'рейсів'}`;
     if (!all.length) { box.innerHTML = '<div class="tp-empty">Рейсів не знайдено</div>'; return; }
     box.innerHTML = all.map(t => `
@@ -218,6 +254,18 @@
       .tp-actions button{font-size:12px;font-weight:600;padding:5px 10px;border-radius:9px;background:var(--bg-pill);color:var(--text-secondary)}
       .tp-actions button.danger{color:#dc2626}
       .tp-empty{text-align:center;color:var(--text-muted);padding:30px 0;font-size:13px}
+      .fn-pin{position:sticky;top:0;z-index:5;background:var(--bg-card);border:1px solid var(--accent);border-radius:var(--radius-lg);padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 14px -10px rgba(0,0,0,.6)}
+      .fn-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--accent)}
+      .fn-top small{font-size:11px;font-weight:600;color:var(--text-muted);text-transform:none;letter-spacing:0;white-space:nowrap}
+      .fn-sel{display:grid;grid-template-columns:1fr 1.3fr;gap:6px}
+      .fn-sel select{height:38px;border-radius:11px;border:1px solid var(--border-strong);background:var(--bg-input);padding:0 10px;font-size:14px;color:var(--text-main);outline:none;min-width:0}
+      .fn-hd,.fn-line{display:grid;grid-template-columns:42px 1fr 1fr 1fr;gap:6px;align-items:baseline}
+      .fn-hd{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)}
+      .fn-line{padding:6px 0;border-top:1px solid var(--border-color);font-family:var(--font-mono);font-size:13px}
+      .fn-line b{font-weight:700}.fn-cur{font-size:11px;font-weight:800;color:var(--text-secondary)}
+      .fn-line .pos{color:#047857}.fn-line .neg{color:#b91c1c}
+      html.dark .fn-line .pos{color:#6ee7b7}html.dark .fn-line .neg{color:#fca5a5}
+      .fn-none{font-size:12px;color:var(--text-muted);padding:4px 0}
       .tp-new{background:var(--accent);color:#fff;font-weight:700;font-size:13px;padding:0 14px;height:38px;border-radius:12px}`;
     document.head.appendChild(st);
 
@@ -230,6 +278,11 @@
           <button type="button" class="icon-btn" id="tpImport" title="Імпорт">⬆</button>
           <button type="button" class="tp-new" id="tpNew">+ Новий рейс</button>
         </div></div>
+      <div class="fn-pin" id="fnPin">
+        <div class="fn-top"><span>Фінанси за період · за датою приїзду</span><small id="fnNote"></small></div>
+        <div class="fn-sel"><select id="fnYear"></select><select id="fnMonth"><option value="all">Усі місяці</option>${MONTHS.map((m, i) => `<option value="${String(i + 1).padStart(2, '0')}">${m}</option>`).join('')}</select></div>
+        <div id="fnStats"></div>
+      </div>
       <div class="tp-search">
         <input id="tpSearch" type="search" placeholder="Пошук: номер авто, дата, назва">
         <select id="tpSort"><option value="dep_desc">Виїзд ↓</option><option value="dep_asc">Виїзд ↑</option><option value="veh">Авто</option></select>
@@ -248,6 +301,8 @@
     $('tpClose').onclick = hideList;
     $('tpSearch').oninput = e => { query = e.target.value; renderList(); };
     $('tpSort').onchange = e => { sortMode = e.target.value; renderList(); };
+    $('fnYear').onchange = e => { fYear = e.target.value; renderList(); };
+    $('fnMonth').onchange = e => { fMonth = e.target.value; renderList(); };
     $('tpList').onclick = e => {
       const btn = e.target.closest('[data-act]'); if (!btn) return;
       const id = btn.dataset.id || btn.closest('[data-id]').dataset.id;
@@ -291,7 +346,7 @@
   function buildPortsUi() {
     const st = document.createElement('style');
     st.textContent = `
-      .pt-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--bg-subcard);border:1px solid var(--border-color)}
+      .pt-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:14px;background:var(--bg-subcard);border:1px solid var(--border-color)}
       .pt-tabs button{padding:9px;border-radius:10px;font-weight:700;font-size:13px;color:var(--text-secondary)}
       .pt-tabs button.on{background:var(--accent);color:#fff}
       .pt-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
@@ -311,11 +366,12 @@
     const header = app.querySelector('.top-bar');
     const tabs = document.createElement('div');
     tabs.className = 'pt-tabs';
-    tabs.innerHTML = '<button type="button" data-v="main" class="on">Витрати</button><button type="button" data-v="ports">Портові</button>';
+    tabs.innerHTML = '<button type="button" data-v="main" class="on">Витрати</button><button type="button" data-v="ports">Портові</button><button type="button" data-v="fin">Фінанси</button>';
     const card = document.createElement('section');
     card.id = 'portsCard'; card.className = 'card'; card.style.display = 'none';
     card.innerHTML = `<div class="pt-head"><h2>Портові</h2><button type="button" id="ptClear">Очистити</button></div><div id="ptRows"></div><button type="button" id="ptAdd" class="pt-add">+ Додати рядок</button><div class="pt-total" id="ptTotal"></div>`;
     // Новий порядок: вкладки → рейс → портові → отримано → блокнот → підсумки → розпізнані рядки
+    const finCard = makeFinCard();
     const titleRow = app.querySelector('.note-title-row');
     const tripGrid = app.querySelector('.trip-meta-grid');
     const tripCard = document.createElement('section');
@@ -325,7 +381,7 @@
     if (tripGrid) tripCard.appendChild(tripGrid);
     const inspector = $('inspectorPanel');
     if (inspector) inspector.classList.add('card');
-    app.append(...[tabs, tripCard, card,
+    app.append(...[tabs, tripCard, card, finCard,
       app.querySelector('section[aria-label^="Отримано"]'),
       app.querySelector('main.note-card'),
       $('summaryCardsContainer'),
@@ -336,10 +392,11 @@
       const v = b.dataset.v;
       tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
       Array.from(app.children).forEach(ch => {
-        if (ch === header || ch === tabs || ch === tripCard || ch === card) return;
+        if (ch === header || ch === tabs || ch === tripCard || ch === card || ch === finCard) return;
         ch.style.display = v === 'main' ? '' : 'none';
       });
       card.style.display = v === 'ports' ? '' : 'none';
+      finCard.style.display = v === 'fin' ? '' : 'none';
     };
     card.addEventListener('input', e => {
       const row = e.target.closest('.pt-row'); const f = e.target.dataset.f;
@@ -371,6 +428,125 @@
       ports = emptyPorts(); fillPorts(); processNote(); scheduleSave();
     };
     fillPorts();
+    fillFin();
+  }
+
+  /* ---------- Вкладка «Фінанси» ---------- */
+  const CUR_OPTS = '<option value="EUR">€</option><option value="PLN">zł</option><option value="UAH">₴</option><option value="USD">$</option>';
+  function fillFin() {
+    const card = $('finCard'); if (!card) return;
+    $('finSalSum').value = fin.salary.sum || '';
+    $('finSalCur').value = fin.salary.cur || 'EUR';
+    $('finLosses').innerHTML = fin.losses.map((r, i) => `<div class="fn-row" data-i="${i}">
+        <input class="pt-in" data-f="desc" placeholder="Опис (капот, вікно…)" autocomplete="off">
+        <input class="pt-in mono" data-f="sum" placeholder="Сума" inputmode="decimal" autocomplete="off">
+        <select class="pt-in" data-f="cur">${CUR_OPTS}</select>
+        <button type="button" class="pt-del" data-del="${i}" aria-label="Видалити збиток">✕</button></div>`).join('');
+    card.querySelectorAll('.fn-row').forEach(row => {
+      const r = fin.losses[+row.dataset.i];
+      row.querySelectorAll('[data-f]').forEach(el => { el.value = r[el.dataset.f] || (el.dataset.f === 'cur' ? 'EUR' : ''); });
+    });
+    updateFinTotals();
+  }
+  function updateFinTotals() {
+    const lt = $('finLossTotal'), rs = $('finResult'); if (!lt || !rs) return;
+    const sm = finSummary(fin), ks = curKeys(sm.byCur), many = ks.length > 1;
+    const lossKs = ks.filter(c => sm.byCur[c].loss);
+    lt.innerHTML = lossKs.length ? 'Разом збитків: ' + lossKs.map(c => `<b>${formatCurrencyAmount(sm.byCur[c].loss, c)}</b>`).join(' · ') : '';
+    rs.innerHTML = ks.length ? ks.map(c => {
+      const n = sm.byCur[c].net;
+      return `<div class="fn-res ${n < 0 ? 'neg' : 'pos'}"><span>Дохід${many ? ' (' + c + ')' : ''}: зарплата − збитки</span><b>${formatCurrencyAmount(n, c)}</b></div>`;
+    }).join('') : '<div class="fn-res"><span>Дохід = зарплата − збитки</span><b>0</b></div>';
+  }
+  function makeFinCard() {
+    const st = document.createElement('style');
+    st.textContent = `
+      .fn-h{margin:0 0 8px;font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--text-secondary)}
+      .fn-sal{display:grid;grid-template-columns:1fr 72px;gap:6px}
+      .fn-row{display:grid;grid-template-columns:1.4fr .8fr 64px 26px;gap:6px;padding:8px 0;border-top:1px solid var(--border-color);align-items:center}
+      .fn-sub{font-size:13px;color:var(--text-secondary);margin-top:4px}.fn-sub b{color:#dc2626;font-family:var(--font-mono)}
+      .fn-res{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:12px;padding:12px;border-radius:14px;background:var(--bg-pill);color:var(--text-secondary);font-size:13px;font-weight:600}
+      .fn-res b{font-family:var(--font-mono);font-size:20px}
+      .fn-res.pos{background:#ecfdf5;color:#047857}.fn-res.neg{background:#fef2f2;color:#b91c1c}
+      html.dark .fn-res.pos{background:rgba(6,78,59,.45);color:#6ee7b7}html.dark .fn-res.neg{background:rgba(127,29,29,.45);color:#fca5a5}`;
+    document.head.appendChild(st);
+    const card = document.createElement('section');
+    card.id = 'finCard'; card.className = 'card'; card.style.display = 'none';
+    card.innerHTML = `<h2 class="fn-h">Зарплата</h2>
+      <div class="fn-sal"><input class="pt-in mono" id="finSalSum" placeholder="Сума" inputmode="decimal" autocomplete="off"><select class="pt-in" id="finSalCur">${CUR_OPTS}</select></div>
+      <h2 class="fn-h" style="margin-top:18px">Збитки</h2>
+      <div id="finLosses"></div>
+      <button type="button" id="finAdd" class="pt-add">+ Додати збиток</button>
+      <div class="fn-sub" id="finLossTotal"></div>
+      <div id="finResult"></div>`;
+    card.addEventListener('input', e => {
+      const t = e.target;
+      if (t.id === 'finSalSum') fin.salary.sum = t.value;
+      else if (t.id === 'finSalCur') fin.salary.cur = t.value;
+      else {
+        const row = t.closest('.fn-row');
+        if (!row || !t.dataset.f) return;
+        fin.losses[+row.dataset.i][t.dataset.f] = t.value;
+      }
+      updateFinTotals(); scheduleSave();
+    });
+    card.addEventListener('click', e => {
+      const del = e.target.closest('[data-del]');
+      if (del) {
+        const i = +del.dataset.del;
+        if (!lossEmpty(fin.losses[i]) && !confirm('Видалити цей збиток?')) return;
+        fin.losses.splice(i, 1);
+        if (!fin.losses.length) fin.losses = [newLoss()];
+        fillFin(); scheduleSave();
+        return;
+      }
+      if (e.target.closest('#finAdd')) {
+        fin.losses.push(newLoss(fin.losses.length ? fin.losses[fin.losses.length - 1].cur : 'EUR'));
+        fillFin(); scheduleSave();
+        const f = card.querySelector(`.fn-row[data-i="${fin.losses.length - 1}"] [data-f="desc"]`);
+        if (f) f.focus();
+      }
+    });
+    return card;
+  }
+
+  /* ---------- Фінанси за період (головний екран) ---------- */
+  const MONTHS = ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'];
+  let fYear = 'all', fMonth = 'all';
+  const periodKey = t => String((t && (t.arrival || t.departure)) || '').slice(0, 7);
+  function inPeriod(t) {
+    if (fYear === 'all' && fMonth === 'all') return true;
+    const k = periodKey(t); if (k.length < 7) return false;
+    if (fYear !== 'all' && k.slice(0, 4) !== fYear) return false;
+    if (fMonth !== 'all' && k.slice(5, 7) !== fMonth) return false;
+    return true;
+  }
+  function refreshYears(all) {
+    const sel = $('fnYear'); if (!sel) return;
+    const ys = Array.from(new Set(all.map(periodKey).filter(k => k.length >= 7).map(k => k.slice(0, 4))));
+    if (fYear !== 'all' && !ys.includes(fYear)) ys.push(fYear);
+    ys.sort().reverse();
+    sel.innerHTML = '<option value="all">Усі роки</option>' + ys.map(y => `<option value="${y}">${y}</option>`).join('');
+    sel.value = fYear; $('fnMonth').value = fMonth;
+  }
+  function renderFinPin(list) {
+    const box = $('fnStats'); if (!box) return;
+    const tot = {};
+    list.forEach(t => {
+      const sm = finSummary(t.fin);
+      Object.keys(sm.byCur).forEach(c => {
+        const o = tot[c] || (tot[c] = { sal: 0, loss: 0, net: 0 }), b = sm.byCur[c];
+        o.sal += b.sal; o.loss += b.loss; o.net += b.net;
+      });
+    });
+    const ks = curKeys(tot);
+    $('fnNote').textContent = `Рейсів: ${list.length}`;
+    box.innerHTML = ks.length
+      ? '<div class="fn-hd"><span></span><span>Зарплата</span><span>Збитки</span><span>Дохід</span></div>' + ks.map(c => {
+          const o = tot[c], f = v => formatCurrencyAmount(round2(v), c);
+          return `<div class="fn-line"><span class="fn-cur">${c}</span><b>${f(o.sal)}</b><b class="neg">${f(o.loss)}</b><b class="${o.net < 0 ? 'neg' : 'pos'}">${f(o.net)}</b></div>`;
+        }).join('')
+      : '<div class="fn-none">Немає фінансових даних за цей період</div>';
   }
 
   /* ---------- Портові як витрати ---------- */
