@@ -631,16 +631,20 @@
   function fuelSummary(text) {
     const byName = {}, order = [];
     parseFuel(text).forEach(r => {
-      const g = byName[r.name] || (byName[r.name] = { name: r.name, total: 0, count: 0, places: {}, order: [] });
+      const g = byName[r.name] || (byName[r.name] = { name: r.name, total: 0, count: 0, places: {}, order: [], nop: 0 });
       if (!order.includes(r.name)) order.push(r.name);
       g.total += r.liters; g.count++;
       const pk = r.place || '';
-      if (pk) { if (!(pk in g.places)) g.order.push(pk); g.places[pk] = (g.places[pk] || 0) + r.liters; }
+      if (pk) { if (!(pk in g.places)) g.order.push(pk); g.places[pk] = (g.places[pk] || 0) + r.liters; } else g.nop += r.liters;
     });
     return order.map(n => byName[n]);
   }
   const fmtL = v => (Math.round(v * 100) / 100).toLocaleString('uk-UA', { maximumFractionDigits: 2 }) + ' л';
-  function fuelPlacesText(g) { return g.order.map(p => `${p} ${fmtL(g.places[p]).replace(' л', '')}`).join(', '); }
+  function fuelPlacesText(g) {
+    const a = g.order.map(p => `${p} ${fmtL(g.places[p]).replace(' л', '')}`);
+    if (g.order.length && g.nop > 0) a.push(`без місця ${fmtL(g.nop).replace(' л', '')}`);
+    return a.join(', ');
+  }
   function renderFuelCard() {
     const ta = $('noteInput'); if (!ta) return;
     let card = $('fuelCard');
@@ -650,8 +654,9 @@
       card = document.createElement('section');
       card.id = 'fuelCard';
       card.style.cssText = 'margin:10px 0;padding:12px 14px;border-radius:var(--radius-lg,16px);background:var(--bg-card,#222);border:1px solid var(--border-color,#333);color:var(--text-main,#eee)';
-      const host = $('summaryCardsContainer'); host.parentNode.insertBefore(card, host.nextSibling);
     }
+    const host = $('summaryCardsContainer');
+    if (host && card.previousElementSibling !== host) host.after(card);
     const e = escapeHtml;
     card.innerHTML = '<div style="font-size:13px;font-weight:800;margin-bottom:6px">⛽ Пальне за місцем <span style="font-weight:500;color:var(--text-muted,#999)">· літри, не входять у витрати</span></div>' +
       list.map(g => `<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0"><span>${e(g.name)}${g.order.length ? `<span style="color:var(--text-muted,#999);font-size:12px"> · ${e(fuelPlacesText(g))}</span>` : ''}</span><b>${fmtL(g.total)}</b></div>`).join('');
