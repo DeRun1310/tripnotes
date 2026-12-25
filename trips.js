@@ -93,7 +93,8 @@
       note: $('noteInput').value,
       received: { ...state.receivedCash },
       ports: ports.map(r => ({ ...r })),
-      fin: JSON.parse(JSON.stringify(fin))
+      fin: JSON.parse(JSON.stringify(fin)),
+      sch: sch.map(p => ({ in: p.in, out: p.out }))
     };
   }
   let lastJson = '', lastId = null;
@@ -117,6 +118,7 @@
     CASH_CURRENCIES.forEach(c => { $('receivedInput-' + c.code).value = state.receivedCash[c.code] || ''; });
     ports = normPorts(t.ports); fillPorts();
     fin = normFin(t.fin); fillFin();
+    sch = normSch(t.sch); fillSchRows(); renderSchSummary();
     clearFilter();
     processNote();
     lastId = t.id; lastJson = JSON.stringify(readCurrent());
@@ -218,6 +220,7 @@
     };
     all.sort(sorters[sortMode]);
     renderFinPin(all);
+    renderSchLine();
     $('tpCount').textContent = `${all.length} ${all.length === 1 ? 'рейс' : 'рейсів'}` + (getCfg() && syncMsg ? ' · ☁ ' + syncMsg : '');
     if (!all.length) { box.innerHTML = '<div class="tp-empty">Рейсів не знайдено</div>'; return; }
     box.innerHTML = all.map(t => `
@@ -292,6 +295,7 @@
         <div class="fn-top"><span>Фінанси за період · за датою приїзду</span><small id="fnNote"></small></div>
         <div class="fn-sel"><select id="fnYear"></select><select id="fnMonth"><option value="all">Усі місяці</option>${MONTHS.map((m, i) => `<option value="${String(i + 1).padStart(2, '0')}">${m}</option>`).join('')}</select></div>
         <div id="fnStats"></div>
+        <div id="schLine"></div>
       </div>
       <div class="tp-search">
         <input id="tpSearch" type="search" placeholder="Пошук: номер авто, дата, назва">
@@ -1041,6 +1045,231 @@
     } catch (e) {}
   }
 
+  /* ---------- Шенген: облік днів (90 із 180) ---------- */
+  let sch = [];
+  const normSch = a => Array.isArray(a) ? a.map(p => ({ in: String((p && p.in) || ''), out: String((p && p.out) || '') })).filter(p => p.in || p.out) : [];
+  const dnum = x => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(x || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : null; };
+  const dstr = n => new Date(n * 864e5).toISOString().slice(0, 10);
+  const dmy = n => dstr(n).split('-').reverse().join('.');
+  const dm = n => dmy(n).slice(0, 5);
+  const daysWord = n => { const a = Math.abs(n) % 100, b = a % 10; return (a > 10 && a < 20) ? 'днів' : b === 1 ? 'день' : (b >= 2 && b <= 4) ? 'дні' : 'днів'; };
+  const SCH_MON = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'];
+  function schCompute(periods, todayN) {
+    const start = todayN - 179, set = new Set();
+    let ongoing = false;
+    periods.forEach(p => {
+      const a = dnum(p.in); if (a === null || a > todayN) return;
+      let b = p.out ? dnum(p.out) : todayN; if (b === null) b = todayN;
+      if (!p.out) ongoing = true;
+      if (b > todayN) b = todayN;
+      if (b < a) return;
+      for (let d = Math.max(a, start); d <= b; d++) set.add(d);
+    });
+    const days = Array.from(set).sort((x, y) => x - y), runs = [];
+    days.forEach(d => { const r = runs[runs.length - 1]; if (r && d === r.to + 1) r.to = d; else runs.push({ from: d, to: d }); });
+    const used = days.length, left = 90 - used;
+    let free = null;
+    if (runs.length) { const r = runs[0], n = r.to - r.from + 1; free = { from: r.from + 180, to: r.to + 180, n, total: left + n }; }
+    const last = runs[runs.length - 1];
+    if (last && !(ongoing && last.to === todayN)) ongoing = false;
+    return { start, todayN, runs, used, left, free, ongoing };
+  }
+  async function schAllPeriods() {
+    const all = await getAll(), out = [];
+    let seen = false;
+    all.forEach(t => { if (t.id === curId) { seen = true; sch.forEach(p => out.push(p)); } else normSch(t.sch).forEach(p => out.push(p)); });
+    if (!seen) sch.forEach(p => out.push(p));
+    return out;
+  }
+  function schRowDays(p, todayN) {
+    const a = dnum(p.in); if (a === null) return { t: '—' };
+    if (a > todayN && !p.out) return { t: 'ще не почався' };
+    const o = p.out ? dnum(p.out) : null;
+    if (p.out && o === null) return { t: '—' };
+    const b = o === null ? todayN : Math.min(o, todayN);
+    if (b < a) return o !== null && o < a ? { t: 'помилка', err: true } : { t: '0 дн' };
+    return { t: (b - a + 1) + ' дн' + (o === null ? ' · триває' : '') };
+  }
+  function schTripTotal(todayN) {
+    const set = new Set();
+    sch.forEach(p => { const a = dnum(p.in); if (a === null || a > todayN) return; let b = p.out ? dnum(p.out) : todayN; if (b === null) b = todayN; b = Math.min(b, todayN); for (let d = a; d <= b; d++) set.add(d); });
+    return set.size;
+  }
+  function fillSchRows() {
+    const box = $('schRows'); if (!box) return;
+    if (!sch.length) { box.innerHTML = '<div class="sc-empty">Перетинів ще немає. Додайте дату в\'їзду в Шенген.</div>'; updateSchBadges(); return; }
+    box.innerHTML = sch.map((p, i) => `<div class="sc-row" data-i="${i}">
+      <label><small>В'їзд</small><input type="date" class="pt-in" data-f="in" value="${escapeHtml(p.in)}"></label>
+      <label><small>Виїзд</small><input type="date" class="pt-in" data-f="out" value="${escapeHtml(p.out)}"></label>
+      <div class="sc-d" data-badge="${i}"></div>
+      <button type="button" class="pt-del" data-del="${i}" aria-label="Видалити перетин">✕</button></div>`).join('');
+    updateSchBadges();
+  }
+  function updateSchBadges() {
+    const t = dnum(today());
+    document.querySelectorAll('#schRows [data-badge]').forEach(el => {
+      const r = schRowDays(sch[+el.dataset.badge] || { in: '', out: '' }, t);
+      el.textContent = r.t; el.classList.toggle('err', !!r.err);
+    });
+    const tt = $('schTripTotal'); if (tt) { const n = schTripTotal(t); tt.textContent = n ? `Разом у цьому рейсі: ${n} ${daysWord(n)}` : ''; }
+  }
+  async function renderSchSummary() {
+    const box = $('schSummary'); if (!box) return;
+    const periods = await schAllPeriods(), t = dnum(today()), c = schCompute(periods, t), e = escapeHtml;
+    let h = '<div class="sc-card">';
+    h += c.left >= 0
+      ? `<div class="sc-big">Залишилось ${c.left} ${daysWord(c.left)}</div>`
+      : `<div class="sc-big sc-over">Перевищено на ${-c.left} ${daysWord(-c.left)}</div>`;
+    h += `<div class="sc-sub">Використано ${c.used} з 90 днів</div>`;
+    if (c.free) h += `<div class="sc-free">Найраніше звільняться дні з <b>${dmy(c.free.from)}</b> до <b>${dmy(c.free.to)}</b> <span class="grn">+${c.free.n} д.</span> (всього буде ${c.free.total} д.)</div>`;
+    h += '</div><div class="sc-card"><div class="sc-hd"><b>Останні 180 днів</b><span>' + dmy(c.start).slice(0, 5) + ' — ' + dmy(t).slice(0, 5) + '</span></div><div class="sc-scale">';
+    const pct = n => (n / 180 * 100);
+    for (let d = c.start; d <= t; d++) {
+      const dt = new Date(d * 864e5);
+      if (dt.getUTCDate() === 1) { const l = pct(d - c.start); h += `<div class="sc-mt" style="left:${l}%">${SCH_MON[dt.getUTCMonth()]}</div><div class="sc-tick" style="left:${l}%"></div>`; }
+    }
+    h += '<div class="sc-track"></div>';
+    let prevNum = -99;
+    c.runs.forEach((r, i) => {
+      const l = pct(r.from - c.start), w = pct(r.to - r.from + 1), ctr = l + w / 2, n = r.to - r.from + 1;
+      h += `<div class="sc-seg${i === 0 && c.free ? ' old' : ''}" style="left:${l}%;width:${Math.max(w, 1)}%"></div>`;
+      if (ctr - prevNum >= 7) { h += `<div class="sc-num" style="left:${ctr}%">${n} д</div>`; prevNum = ctr; }
+    });
+    h += '<div class="sc-today"></div>';
+    if (c.free) {
+      const r = c.runs[0], ctr = pct(r.from - c.start) + pct(r.to - r.from + 1) / 2, pos = Math.min(Math.max(ctr, 36), 64);
+      h += `<div class="sc-conn" style="left:${ctr}%"></div><div class="sc-frlab" style="left:${pos}%">звільняться ${dm(c.free.from)}–${dmy(c.free.to)} · +${c.free.n} д.</div>`;
+    }
+    h += '</div>';
+    if (c.runs.length) {
+      h += '<div class="sc-chips">' + c.runs.map((r, i) => `<span class="sc-chip${i === 0 && c.free ? ' old' : ''}">${dm(r.from)}–${dm(r.to)} · ${r.to - r.from + 1} д${(i === c.runs.length - 1 && c.ongoing) ? ' · триває' : ''}</span>`).join('') + '</div>';
+    } else h += '<div class="sc-empty">За останні 180 днів перебування немає.</div>';
+    h += '<div class="sc-leg"><span><i style="background:#f97316"></i>перебування в зоні</span><span><i style="background:#22c55e"></i>дні, що звільняться</span></div></div>';
+    box.innerHTML = h;
+    if (c.ongoing && c.runs.length) {
+      const o = periods.some(p => !p.out && dnum(p.in) !== null && dnum(p.in) < t - 60);
+      if (o) box.insertAdjacentHTML('beforeend', '<div class="sc-warn">Є період без дати виїзду, який триває понад 60 днів. Якщо ви вже виїхали, вкажіть дату виїзду.</div>');
+    }
+  }
+  async function renderSchLine() {
+    const el = $('schLine'); if (!el) return;
+    const c = schCompute(await schAllPeriods(), dnum(today()));
+    el.className = 'fn-sch' + (c.left <= 0 ? ' bad' : c.left <= 15 ? ' warn' : '');
+    el.textContent = c.left >= 0 ? `Шенген: ${c.used} з 90 днів · залишилось ${c.left}` : `Шенген: перевищено на ${-c.left} ${daysWord(-c.left)}`;
+  }
+  function schRefresh() { updateSchBadges(); renderSchSummary(); }
+  function showSchStrip(kind, date) {
+    const old = $('schStrip'); if (old) old.remove();
+    clearTimeout(showSchStrip.t);
+    const d = dnum(date); if (d === null) return;
+    const el = document.createElement('div');
+    el.id = 'schStrip'; el.setAttribute('role', 'status');
+    el.innerHTML = `<div class="ss-txt">Дата ${kind === 'in' ? 'виїзду' : 'приїзду'} ${dmy(d)}. Записати як ${kind === 'in' ? 'в\'їзд у Шенген' : 'виїзд із Шенгену'}?</div><div class="ss-act"><button type="button" class="ss-ok">Записати</button></div><button type="button" class="ss-x" aria-label="Закрити">✕</button>`;
+    document.body.appendChild(el);
+    const close = () => { el.remove(); clearTimeout(showSchStrip.t); };
+    el.querySelector('.ss-x').onclick = close;
+    el.querySelector('.ss-ok').onclick = () => {
+      if (kind === 'in') sch.push({ in: date, out: '' });
+      else {
+        let k = -1;
+        sch.forEach((p, i) => { if (p.in && !p.out && p.in <= date && (k < 0 || p.in >= sch[k].in)) k = i; });
+        if (k >= 0) sch[k].out = date; else sch.push({ in: $('departureDate').value || '', out: date });
+      }
+      fillSchRows(); renderSchSummary(); scheduleSave(); close();
+      if (typeof showToast === 'function') showToast('Записано у вкладку «Шенген»');
+    };
+    showSchStrip.t = setTimeout(close, 8000);
+  }
+  function buildSchengenUi() {
+    const app = document.querySelector('.app-container'), tabs = document.querySelector('.pt-tabs');
+    if (!app || !tabs) return;
+    const st = document.createElement('style');
+    st.textContent = `
+      .pt-tabs{grid-template-columns:repeat(4,1fr) !important}
+      .pt-tabs button{font-size:12.5px !important;padding:9px 2px !important}
+      #schCard{display:none;flex-direction:column;gap:10px}
+      .sc-card{background:var(--bg-subcard);border:1px solid var(--border-color);border-radius:14px;padding:12px}
+      .sc-big{font-size:22px;font-weight:800}.sc-over{color:#ef4444}
+      .sc-sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+      .sc-free{font-size:13px;margin-top:6px;line-height:1.4}
+      .sc-card .grn{color:#22c55e;font-weight:700}
+      .sc-hd{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}
+      .sc-hd span{font-size:11px;color:var(--text-muted)}
+      .sc-scale{position:relative;height:104px;margin:6px 2px 0}
+      .sc-mt{position:absolute;top:0;font-size:10px;color:var(--text-muted);transform:translateX(-50%)}
+      .sc-tick{position:absolute;top:14px;height:34px;width:1px;background:var(--border-strong)}
+      .sc-track{position:absolute;left:0;right:0;top:24px;height:24px;background:var(--bg-pill);border-radius:6px}
+      .sc-seg{position:absolute;top:24px;height:24px;background:#f97316;border-radius:4px;min-width:3px}
+      .sc-seg.old{box-shadow:0 0 0 2px #22c55e}
+      .sc-num{position:absolute;top:51px;font-size:10px;font-weight:700;color:#f97316;transform:translateX(-50%);white-space:nowrap}
+      .sc-today{position:absolute;right:0;top:12px;width:2px;height:38px;background:var(--text-main)}
+      .sc-conn{position:absolute;top:50px;height:30px;width:2px;background:#22c55e;margin-left:-1px}
+      .sc-frlab{position:absolute;top:80px;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;color:#22c55e;background:rgba(34,197,94,.14);border-radius:8px;padding:4px 10px}
+      .sc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+      .sc-chip{font-size:11px;padding:4px 8px;border-radius:8px;background:var(--bg-pill);color:var(--text-secondary)}
+      .sc-chip.old{box-shadow:inset 0 0 0 1.5px #22c55e}
+      .sc-leg{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--text-muted)}
+      .sc-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+      .sc-empty{font-size:12px;color:var(--text-muted);padding:6px 0}
+      .sc-warn{font-size:12px;color:#f59e0b;padding:8px 2px}
+      .sc-row{display:grid;grid-template-columns:1fr 1fr auto 24px;gap:6px;align-items:end;padding:8px 0;border-top:1px solid var(--border-color)}
+      .sc-row label{display:flex;flex-direction:column;gap:2px;min-width:0}
+      .sc-row small{font-size:10px;color:var(--text-muted)}
+      .sc-d{font-size:11px;font-weight:700;color:#f97316;min-width:44px;text-align:right;padding-bottom:10px;line-height:1.2}
+      .sc-d.err{color:#ef4444}
+      .sc-total{font-size:12px;color:var(--text-secondary);padding-top:6px}
+      .fn-sch{border-top:1px solid var(--border-color);padding-top:8px;font-size:13px;font-weight:700;color:var(--text-secondary)}
+      .fn-sch.warn{color:#f59e0b}.fn-sch.bad{color:#ef4444}
+      #schStrip{position:fixed;z-index:95;left:8px;right:8px;top:max(8px,env(safe-area-inset-top));background:var(--bg-card);border:1px solid #f97316;border-radius:12px;padding:10px 34px 10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);color:var(--text-main)}
+      #schStrip .ss-txt{font-size:13px;line-height:1.4}
+      #schStrip .ss-act{margin-top:8px}
+      #schStrip .ss-ok{background:#f97316;color:#fff;font-weight:700;font-size:13px;padding:7px 14px;border-radius:9px}
+      #schStrip .ss-x{position:absolute;right:8px;top:6px;font-size:15px;color:var(--text-muted);padding:4px 6px}`;
+    document.head.appendChild(st);
+
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.dataset.v = 'sch'; btn.textContent = 'Шенген';
+    tabs.appendChild(btn);
+
+    const card = document.createElement('section');
+    card.id = 'schCard'; card.className = 'card';
+    card.innerHTML = '<div id="schSummary"></div><div class="sc-card"><div class="pt-head" style="margin-bottom:0"><h2>Перетини кордону</h2></div><div id="schRows"></div><button type="button" id="schAdd" class="pt-add">+ Додати перетин</button><div class="sc-total" id="schTripTotal"></div></div>';
+    const fin = $('finCard') || document.querySelector('#portsCard + *');
+    (fin && fin.parentNode === app ? fin : $('portsCard')).after(card);
+
+    const prev = tabs.onclick;
+    tabs.onclick = e => {
+      prev(e);
+      const b = e.target.closest('button'); if (!b) return;
+      card.style.display = b.dataset.v === 'sch' ? 'flex' : 'none';
+      if (b.dataset.v === 'sch') { fillSchRows(); renderSchSummary(); }
+    };
+    card.addEventListener('input', e => {
+      const row = e.target.closest('.sc-row'), f = e.target.dataset.f;
+      if (!row || !f) return;
+      sch[+row.dataset.i][f] = e.target.value;
+      schRefresh(); scheduleSave();
+    });
+    card.addEventListener('click', e => {
+      const del = e.target.closest('[data-del]');
+      if (del) {
+        const i = +del.dataset.del, p = sch[i];
+        if ((p.in || p.out) && !confirm('Видалити цей перетин?')) return;
+        sch.splice(i, 1); fillSchRows(); renderSchSummary(); scheduleSave(); return;
+      }
+      if (e.target.closest('#schAdd')) { sch.push({ in: '', out: '' }); fillSchRows(); const f = card.querySelector(`.sc-row[data-i="${sch.length - 1}"] [data-f="in"]`); if (f) f.focus(); }
+    });
+    $('departureDate').addEventListener('change', e => {
+      const v = e.target.value; if (!v || sch.some(p => p.in === v)) return;
+      showSchStrip('in', v);
+    });
+    $('arrivalDate').addEventListener('change', e => {
+      const v = e.target.value; if (!v || sch.some(p => p.out === v)) return;
+      showSchStrip('out', v);
+    });
+    fillSchRows(); renderSchSummary();
+  }
+
   /* ---------- Верхня панель: підписи, меню «Ще», назва, статус збереження ---------- */
   function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1159,6 +1388,7 @@
     }
     buildUi();
     buildPortsUi();
+    buildSchengenUi();
     brandIcon();
     buildReportUi();
     buildSyncUi();
