@@ -118,7 +118,7 @@
     CASH_CURRENCIES.forEach(c => { $('receivedInput-' + c.code).value = state.receivedCash[c.code] || ''; });
     ports = normPorts(t.ports); fillPorts();
     fin = normFin(t.fin); fillFin();
-    sch = normSch(t.sch); fillSchRows(); renderSchSummary();
+    sch = normSch(t.sch); fillSchRows(); renderSchSummary(); updateDateClear(); hideSchStrip();
     clearFilter();
     processNote();
     lastId = t.id; lastJson = JSON.stringify(readCurrent());
@@ -1284,6 +1284,154 @@
     fillSchRows(); renderSchSummary();
   }
 
+  /* ---------- Очищення дат виїзду й приїзду ---------- */
+  const dtClearUpd = [];
+  function updateDateClear() { dtClearUpd.forEach(f => f()); }
+  function hideSchStrip() { const el = $('schStrip'); if (el) el.remove(); clearTimeout(showSchStrip.t); clearTimeout(showSchStrip.w); }
+  function buildDateClear() {
+    const st = document.createElement('style');
+    st.textContent = `.dt-clear{position:absolute;top:-3px;width:24px;height:24px;border-radius:50%;background:var(--bg-pill);color:var(--text-muted);font-size:12px;font-weight:800;display:none;align-items:center;justify-content:center;border:1px solid var(--border-color)}
+      .dt-clear:active{transform:scale(.92)}`;
+    document.head.appendChild(st);
+    [['departureDate', 'виїзду', 'in', 'right'], ['arrivalDate', 'приїзду', 'out', 'left']].forEach(([id, name, kind, side]) => {
+      const inp = $(id); if (!inp) return;
+      const field = inp.closest('.trip-field'); if (!field) return;
+      field.style.position = 'relative';
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'dt-clear'; b.textContent = '✕';
+      b.title = 'Очистити дату ' + name; b.setAttribute('aria-label', 'Очистити дату ' + name);
+      b.style[side] = '0';
+      field.appendChild(b);
+      const upd = () => { b.style.display = inp.value ? 'flex' : 'none'; };
+      inp.addEventListener('change', upd); inp.addEventListener('input', upd);
+      dtClearUpd.push(upd); upd();
+      b.onclick = () => {
+        const old = inp.value; if (!old) return;
+        const hit = sch.filter(p => p[kind] === old).length;
+        let msg = `Очистити дату ${name} (${dmy(dnum(old))})?`;
+        if (hit) msg += kind === 'in'
+          ? '\n\nЗапис про в\'їзд у Шенген із цією датою у вкладці «Шенген» теж буде змінено.'
+          : '\n\nДату виїзду з Шенгену, що збігається з цією датою, у вкладці «Шенген» теж буде очищено.';
+        if (!confirm(msg)) return;
+        if (kind === 'in') {
+          sch = sch.filter(p => !(p.in === old && !p.out));
+          sch.forEach(p => { if (p.in === old) p.in = ''; });
+        } else sch.forEach(p => { if (p.out === old) p.out = ''; });
+        inp.value = '';
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        hideSchStrip(); upd();
+        fillSchRows(); renderSchSummary(); scheduleSave();
+        if (typeof showToast === 'function') showToast('Дату очищено');
+      };
+    });
+  }
+
+  /* ---------- Версія додатка та оновлення ---------- */
+  const APP_VERSION = '1.0.0';
+  const CHANGELOG = [
+    { v: '1.0.0', items: [
+      'Вкладка «Шенген»: облік 90 днів із 180 та шкала звільнення днів',
+      'Літри пального за місцем окремо від грошей',
+      'Нова верхня панель і меню «Ще», назва «Мій Рейс»',
+      'Ваші підгрупи стали стандартними',
+      'Кнопки очищення дат виїзду й приїзду',
+      'Номер версії та повідомлення про оновлення'
+    ] }
+  ];
+  const SEEN_KEY = 'tripnotes_seen_version';
+  const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+  let lastUpdCheck = 0, updateFound = null;
+  function vmClose() { const m = $('verModal'); if (m) m.style.display = 'none'; }
+  function vmShow(title, bodyHtml, buttons) {
+    const m = $('verModal'); if (!m) return;
+    $('vmTitle').textContent = title;
+    $('vmBody').innerHTML = bodyHtml;
+    const act = $('vmActs'); act.innerHTML = '';
+    buttons.forEach(b => {
+      const el = document.createElement('button');
+      el.type = 'button'; el.textContent = b.text; if (b.main) el.className = 'main';
+      el.onclick = b.fn; act.appendChild(el);
+    });
+    m.style.display = 'flex';
+  }
+  async function doUpdate() {
+    try { await saveCurrent(); } catch (e) {}
+    try { if (typeof syncNow === 'function' && getCfg()) await syncNow(); } catch (e) {}
+    try {
+      if (navigator.serviceWorker) { const r = await navigator.serviceWorker.getRegistration(); if (r) await r.update(); }
+    } catch (e) {}
+    location.reload();
+  }
+  async function checkUpdate() {
+    lastUpdCheck = Date.now();
+    const sc = document.querySelector('script[src*="trips.js"]');
+    if (!sc) return { status: 'nosrc' };
+    try {
+      const r = await fetch(sc.src, { cache: 'reload' });
+      if (!r.ok) return { status: 'offline' };
+      const m = /APP_VERSION\s*=\s*'(\d+(?:\.\d+){0,2})'/.exec(await r.text());
+      if (!m) return { status: 'unknown' };
+      if (cmpVer(m[1], APP_VERSION) > 0) { updateFound = m[1]; return { status: 'new', version: m[1] }; }
+      updateFound = null; return { status: 'ok' };
+    } catch (e) { return { status: 'offline' }; }
+  }
+  function showUpdatePrompt(v) {
+    vmShow('Доступне оновлення', `<p>Вийшла нова версія додатка: <b>${escapeHtml(v)}</b>. Зараз у вас <b>${APP_VERSION}</b>.</p><p class="vm-m">Натисніть «Оновити», щоб завантажити зміни. Додаток перезапуститься, ваші рейси збережуться.</p>`, [
+      { text: 'Оновити і перезапустити', main: true, fn: doUpdate },
+      { text: 'Пізніше', fn: () => { try { sessionStorage.setItem('tripnotes_upd_dismiss', v); } catch (e) {} vmClose(); } }
+    ]);
+  }
+  function showAbout() {
+    const hist = CHANGELOG.map(c => `<div class="vm-ver">Версія ${c.v}</div><ul>${c.items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>`).join('');
+    const render = (msg, upd) => vmShow('Мій Рейс', `<p>Версія <b>${APP_VERSION}</b></p><p class="vm-m" id="vmStatus">${msg}</p><div class="vm-log">${hist}</div>`, [
+      upd ? { text: 'Оновити і перезапустити', main: true, fn: doUpdate } : { text: 'Перевірити оновлення', main: true, fn: async () => {
+        render('Перевіряю…', false);
+        const r = await checkUpdate();
+        if (r.status === 'new') render(`Є нова версія ${escapeHtml(r.version)}.`, true);
+        else if (r.status === 'ok') render('У вас остання версія.', false);
+        else if (r.status === 'offline') render('Не вдалося перевірити: немає зв\'язку.', false);
+        else render('Не вдалося визначити версію на сервері.', false);
+      } },
+      { text: 'Закрити', fn: vmClose }
+    ]);
+    render(updateFound ? `Є нова версія ${escapeHtml(updateFound)}.` : '', !!updateFound);
+  }
+  function buildVersionUi() {
+    const st = document.createElement('style');
+    st.textContent = `
+      #verModal{position:fixed;inset:0;z-index:97;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px}
+      .vm-box{width:100%;max-width:420px;max-height:86vh;overflow:auto;background:var(--bg-card);border:1px solid var(--border-color);border-radius:var(--radius-lg);padding:16px;display:flex;flex-direction:column;gap:10px;color:var(--text-main)}
+      .vm-box h2{margin:0;font-size:17px;font-weight:800}
+      .vm-box p{margin:0;font-size:14px;line-height:1.45}
+      .vm-m{color:var(--text-muted);font-size:13px !important}
+      .vm-ver{font-weight:800;font-size:13px;margin-top:6px}
+      .vm-log ul{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.5;color:var(--text-secondary)}
+      .vm-acts{display:flex;gap:8px;flex-wrap:wrap}
+      .vm-acts button{flex:1;min-width:130px;height:42px;border-radius:11px;font-size:13px;font-weight:700;background:var(--bg-pill);color:var(--text-main)}
+      .vm-acts button.main{background:var(--accent);color:#fff}`;
+    document.head.appendChild(st);
+    const m = document.createElement('div');
+    m.id = 'verModal';
+    m.innerHTML = '<div class="vm-box"><h2 id="vmTitle"></h2><div id="vmBody"></div><div class="vm-acts" id="vmActs"></div></div>';
+    document.body.appendChild(m);
+    window.addEventListener('online', () => setTimeout(autoCheck, 2000));
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - lastUpdCheck > 30 * 60e3) autoCheck(); });
+    const seen = localStorage.getItem(SEEN_KEY);
+    if (seen !== APP_VERSION) {
+      const cl = CHANGELOG.find(c => c.v === APP_VERSION);
+      localStorage.setItem(SEEN_KEY, APP_VERSION);
+      setTimeout(() => vmShow('Додаток оновлено', `<p>«Мій Рейс» оновлено до версії <b>${APP_VERSION}</b>.</p>${cl ? `<div class="vm-log"><div class="vm-ver">Що нового</div><ul>${cl.items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul></div>` : ''}`, [{ text: 'OK', main: true, fn: vmClose }]), 1200);
+    } else setTimeout(autoCheck, 4000);
+  }
+  async function autoCheck() {
+    const r = await checkUpdate();
+    if (r.status !== 'new') return;
+    let dis = ''; try { dis = sessionStorage.getItem('tripnotes_upd_dismiss') || ''; } catch (e) {}
+    if (dis === r.version) return;
+    if ($('verModal') && $('verModal').style.display === 'flex') return;
+    showUpdatePrompt(r.version);
+  }
+
   /* ---------- Верхня панель: підписи, меню «Ще», назва, статус збереження ---------- */
   function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1337,6 +1485,7 @@
       ['🗂', 'Налаштування підгруп', () => hid.groups && hid.groups.click()],
       ['⬇', 'Зберегти копію .html', () => hid.save && hid.save.click()],
       ['📝', 'Копіювати підгрупи (текст)', async () => { await copyText(JSON.stringify(state.groups)); if (typeof showToast === 'function') showToast('Підгрупи скопійовано'); }],
+      ['ℹ️', 'Про додаток · v' + APP_VERSION, () => showAbout()],
       ['🗑', 'Очистити нотатку', () => hid.clr && hid.clr.click(), 'danger']
     ];
     items.forEach(([ic, tx, fn, cls]) => {
@@ -1407,6 +1556,8 @@
     buildReportUi();
     buildSyncUi();
     buildToolbar();
+    buildDateClear();
+    buildVersionUi();
     showList();
     scheduleSync(1500);
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
