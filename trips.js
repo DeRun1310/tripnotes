@@ -237,8 +237,95 @@
         </div>
       </div>`).join('');
   }
-  function showList() { renderList(); $('tripsScreen').classList.add('open'); }
-  function hideList() { $('tripsScreen').classList.remove('open'); }
+  function showList() {
+    renderList(); $('tripsScreen').classList.add('open');
+    navSave('view', 'list');
+    if (nav.ready && !nav.pop && nav.cur === 'trip') { nav.cur = 'app'; nav.ignore++; history.back(); }
+  }
+  function hideList() {
+    $('tripsScreen').classList.remove('open');
+    navSave('view', 'trip');
+    if (nav.ready && !nav.pop && nav.cur !== 'trip') {
+      clearTimeout(nav.timer);
+      if (nav.cur === 'base') history.pushState({ tn: 'app' }, '');
+      history.pushState({ tn: 'trip' }, ''); nav.cur = 'trip';
+    }
+  }
+
+  /* ---------- Кнопка «Назад» і збереження екрана ---------- */
+  const nav = { ready: false, cur: 'pending', pop: false, ignore: 0, timer: 0 };
+  function navSave(k, v) { try { sessionStorage.setItem('tripnotes_' + k, v); } catch (e) {} }
+  function navLoad(k) { try { return sessionStorage.getItem('tripnotes_' + k); } catch (e) { return null; } }
+  function navToast(msg) {
+    let t = $('navToast');
+    if (!t) {
+      t = document.createElement('div'); t.id = 'navToast';
+      t.style.cssText = 'position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:95;max-width:86vw;background:#18181b;color:#fff;border:1px solid var(--accent);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.5);display:none';
+      document.body.appendChild(t);
+    }
+    t.textContent = msg; t.style.display = 'block';
+    clearTimeout(navToast.t); navToast.t = setTimeout(() => { t.style.display = 'none'; }, 2500);
+  }
+  function navCloseOverlays() {
+    let closed = false;
+    const mm = $('moreMenu'); if (mm && mm.style.display === 'block') { mm.style.display = 'none'; closed = true; }
+    ['verModal', 'syncModal'].forEach(id => { const m = $(id); if (m && m.style.display === 'flex') { m.style.display = 'none'; closed = true; } });
+    const rs = $('reportScreen'); if (rs && rs.classList.contains('open')) { rs.classList.remove('open'); closed = true; }
+    document.querySelectorAll('.modal-backdrop.open').forEach(m => { m.classList.remove('open'); closed = true; });
+    return closed;
+  }
+  function navArm() {
+    if (nav.ready) return;
+    nav.ready = true;
+    const inTrip = !$('tripsScreen').classList.contains('open');
+    history.pushState({ tn: 'app' }, ''); nav.cur = 'app';
+    if (inTrip) { history.pushState({ tn: 'trip' }, ''); nav.cur = 'trip'; }
+  }
+  function buildNav(savedView, savedTab) {
+    try { history.replaceState({ tn: 'base' }, ''); } catch (e) { return; }
+    nav.cur = 'base';
+    // записи історії, додані без дотику, Chrome пропускає — тому готуємо їх після першого дотику
+    ['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, navArm, { once: true, capture: true }));
+    window.addEventListener('popstate', async e => {
+      if (nav.ignore > 0) { nav.ignore--; return; }
+      if (!nav.ready) return;
+      const to = (e.state && e.state.tn) || 'base';
+      if (navCloseOverlays()) { history.pushState({ tn: nav.cur }, ''); return; }
+      if (to === 'app' && nav.cur === 'trip') {
+        nav.cur = 'app'; nav.pop = true;
+        try { await saveCurrent(); } catch (er) {}
+        showList(); nav.pop = false;
+      } else if (to === 'base') {
+        if (nav.cur === 'trip') { nav.pop = true; try { await saveCurrent(); } catch (er) {} showList(); nav.pop = false; }
+        nav.cur = 'base';
+        navToast('Натисніть «Назад» ще раз, щоб вийти');
+        clearTimeout(nav.timer);
+        nav.timer = setTimeout(() => { if (nav.cur === 'base') { history.pushState({ tn: 'app' }, ''); nav.cur = 'app'; } }, 2500);
+      }
+    });
+    // запам'ятовуємо вкладку та прокрутку, щоб оновлення лишало на тому самому місці
+    const tabs = document.querySelector('.pt-tabs');
+    if (tabs) tabs.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.v) navSave('tab', b.dataset.v); }, true);
+    let st = 0;
+    const saveScroll = () => {
+      clearTimeout(st);
+      st = setTimeout(() => {
+        const listOpen = $('tripsScreen').classList.contains('open');
+        navSave(listOpen ? 'scroll_list' : 'scroll_trip', listOpen ? $('tripsScreen').scrollTop : (window.scrollY || document.documentElement.scrollTop || 0));
+      }, 150);
+    };
+    window.addEventListener('scroll', saveScroll, { passive: true });
+    $('tripsScreen').addEventListener('scroll', saveScroll, { passive: true });
+    if (savedView === 'trip') {
+      hideList();
+      if (savedTab && savedTab !== 'main') { const b = tabs && tabs.querySelector('[data-v="' + savedTab + '"]'); if (b) b.click(); }
+      const y = +navLoad('scroll_trip') || 0;
+      if (y) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y)));
+    } else {
+      const y = +navLoad('scroll_list') || 0;
+      if (y) requestAnimationFrame(() => requestAnimationFrame(() => { $('tripsScreen').scrollTop = y; }));
+    }
+  }
 
   function buildUi() {
     const st = document.createElement('style');
@@ -267,7 +354,8 @@
       .tp-actions button{font-size:12px;font-weight:600;padding:5px 10px;border-radius:9px;background:var(--bg-pill);color:var(--text-secondary)}
       .tp-actions button.danger{color:#dc2626}
       .tp-empty{text-align:center;color:var(--text-muted);padding:30px 0;font-size:13px}
-      .fn-pin{position:sticky;top:0;z-index:5;background:var(--bg-card);border:1px solid var(--accent);border-radius:var(--radius-lg);padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 14px -10px rgba(0,0,0,.6)}
+      .tp-pin{position:sticky;top:0;z-index:5;display:flex;flex-direction:column;gap:10px;background:var(--bg-page);padding-bottom:6px;box-shadow:0 -16px 0 var(--bg-page)}
+      .fn-pin{background:var(--bg-card);border:1px solid var(--accent);border-radius:var(--radius-lg);padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 14px -10px rgba(0,0,0,.6)}
       .fn-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--accent)}
       .fn-top small{font-size:11px;font-weight:600;color:var(--text-muted);text-transform:none;letter-spacing:0;white-space:nowrap}
       .fn-sel{display:grid;grid-template-columns:1fr 1.3fr;gap:6px}
@@ -291,6 +379,7 @@
           <button type="button" class="icon-btn" id="tpImport" title="Імпорт">⬆</button>
           <button type="button" class="tp-new" id="tpNew">+ Новий рейс</button>
         </div></div>
+      <div class="tp-pin" id="tpPin">
       <div class="fn-pin" id="fnPin">
         <div class="fn-top"><span>Фінанси за період · за датою приїзду</span><small id="fnNote"></small></div>
         <div class="fn-sel"><select id="fnYear"></select><select id="fnMonth"><option value="all">Усі місяці</option>${MONTHS.map((m, i) => `<option value="${String(i + 1).padStart(2, '0')}">${m}</option>`).join('')}</select></div>
@@ -300,6 +389,7 @@
       <div class="tp-search">
         <input id="tpSearch" type="search" placeholder="Пошук: номер авто, дата, назва">
         <select id="tpSort"><option value="dep_desc">Виїзд ↓</option><option value="dep_asc">Виїзд ↑</option><option value="veh">Авто</option></select>
+      </div>
       </div>
       <div class="tp-count" id="tpCount"></div>
       <div id="tpList" style="display:flex;flex-direction:column;gap:10px"></div>
@@ -1327,8 +1417,13 @@
   }
 
   /* ---------- Версія додатка та оновлення ---------- */
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '1.1.0';
   const CHANGELOG = [
+    { v: '1.1.0', items: [
+      'Пошук і сортування рейсів закріплені разом з фінансами',
+      'Кнопка «Назад»: з рейсу — до списку рейсів, зі списку — підтвердження виходу',
+      'Оновлення потягненням вниз лишає на тому самому екрані й вкладці'
+    ] },
     { v: '1.0.0', items: [
       'Вкладка «Шенген»: облік 90 днів із 180 та шкала звільнення днів',
       'Літри пального за місцем окремо від грошей',
@@ -1532,6 +1627,7 @@
 
   /* ---------- Старт ---------- */
   async function init() {
+    const savedView = navLoad('view'), savedTab = navLoad('tab');
     db = await openDb();
     installHooks();
     applyDefaultGroups();
@@ -1559,6 +1655,7 @@
     buildDateClear();
     buildVersionUi();
     showList();
+    buildNav(savedView, savedTab);
     scheduleSync(1500);
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   }
