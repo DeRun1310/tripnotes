@@ -1025,6 +1025,22 @@
     setSyncUi(getCfg() ? 'ok' : 'off', '');
   }
 
+  /* ---------- Стандартні підгрупи ---------- */
+  const MY_GROUPS = [{"id": "road", "name": "Дорога / Особисті", "shortName": "Витрати", "color": "amber", "keywords": ["їда", "їжа", "кава", "чай", "вода", "обід", "вечеря", "сніданок", "готель", "хостел", "нічліг", "таксі", "магазин", "продукти", "душ", "туалет", "енергетик", "вінєтка", "парк", "парковка", "поповнення", "мобільний", "віскі", "алко", "алкоголь", "горілка", "вага"]}, {"id": "grp_1797407538204", "name": "Заправка", "shortName": "Заправка", "color": "emerald", "keywords": ["заправка", "дп", "дп", "адблю", "adblue", "adb", "дизель"]}, {"id": "grp_1797407556011", "name": "Кордон", "shortName": "Кордон", "color": "purple", "keywords": ["кордон", "границя"]}, {"id": "grp_1797407750230", "name": "Ремонт", "shortName": "Ремонт", "color": "rose", "keywords": ["ремонт", "шиномонтаж", "сервіс", "діагностика", "електрик", "електрика", "проводка", "світло", "фара", "ліхтар", "ліхтарик", "мийка", "мойка"]}];
+  function applyDefaultGroups() {
+    try {
+      if (typeof DEFAULT_GROUPS === 'undefined') return;
+      const orig = JSON.stringify(DEFAULT_GROUPS);
+      const fresh = () => JSON.parse(JSON.stringify(MY_GROUPS));
+      DEFAULT_GROUPS.length = 0;
+      fresh().forEach(g => DEFAULT_GROUPS.push(g));
+      if (JSON.stringify(state.groups) === orig) {
+        state.groups = fresh();
+        saveGroupsAndRefresh();
+      }
+    } catch (e) {}
+  }
+
   /* ---------- Верхня панель: підписи, меню «Ще», назва, статус збереження ---------- */
   function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1126,6 +1142,7 @@
   async function init() {
     db = await openDb();
     installHooks();
+    applyDefaultGroups();
     const orig = window.persistAllState;
     window.persistAllState = function () {
       orig.apply(this, arguments);
