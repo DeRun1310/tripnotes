@@ -1,6 +1,6 @@
 {
-  "name": "Нотатки витрат",
-  "short_name": "Витрати",
+  "name": "Мій Рейс",
+  "short_name": "Мій Рейс",
   "lang": "uk",
   "start_url": "./index.html",
   "scope": "./",

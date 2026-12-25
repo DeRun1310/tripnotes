@@ -1025,6 +1025,93 @@
     setSyncUi(getCfg() ? 'ok' : 'off', '');
   }
 
+  /* ---------- Верхня панель: підписи, меню «Ще», назва, статус збереження ---------- */
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
+    }
+    legacyCopy(text); return Promise.resolve();
+  }
+  function legacyCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+  }
+  function buildToolbar() {
+    const bar = document.querySelector('.toolbar-actions'); if (!bar) return;
+    const kids = Array.from(bar.children);
+    const byTitle = t => kids.find(b => b.title === t);
+    const byClick = c => bar.querySelector('button[onclick="' + c + '"]');
+    const trips = byTitle('Усі рейси'), insp = $('toggleInspectorBtn'), prn = byTitle('Друк / PDF звіт'), theme = byClick('toggleTheme()');
+    const hid = { groups: byClick('openGroupsModal()'), save: byClick('downloadBackupHtml()'), rep: byClick('copyReport()'), clr: byClick('askClearNote()') };
+    const addLabel = (b, t) => { if (b && !b.querySelector('.icon-btn-label')) { const l = document.createElement('span'); l.className = 'icon-btn-label'; l.textContent = t; b.appendChild(l); } };
+    addLabel(insp, 'Розбір'); addLabel(theme, 'Тема');
+
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'icon-btn'; more.id = 'moreBtn'; more.title = 'Ще';
+    more.innerHTML = '<span style="font-size:18px;line-height:14px;letter-spacing:1px">⋯</span><span class="icon-btn-label">Ще</span>';
+    [trips, insp, prn, theme, more].forEach(b => { if (b) bar.appendChild(b); });
+    Object.values(hid).forEach(b => { if (b) { b.style.display = 'none'; bar.appendChild(b); } });
+
+    const st = document.createElement('style');
+    st.textContent = `
+      .toolbar-actions{gap:5px}
+      .toolbar-actions .icon-btn{flex-direction:column;gap:2px;height:auto;min-height:42px;min-width:44px;padding:4px 6px}
+      .toolbar-actions .icon-btn-label{display:block !important;font-size:10px;line-height:1.1;font-weight:600;white-space:nowrap}
+      .brand-titles h1{font-size:15px}
+      .save-status{font-size:0 !important;line-height:1;margin-top:3px}
+      .save-status::before{content:'✓';font-size:13px;font-weight:800;color:#22c55e}
+      .save-status[data-state="busy"]::before{content:'⟳';color:#f59e0b}
+      #moreMenu{position:fixed;z-index:70;min-width:230px;background:var(--bg-card);border:1px solid var(--border-color);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.45);padding:6px;display:none}
+      #moreMenu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 12px;border-radius:10px;font-size:14px;font-weight:600;color:var(--text-main);background:transparent}
+      #moreMenu button:active{background:var(--bg-pill)}
+      #moreMenu .mi-ic{width:20px;text-align:center}
+      #moreMenu .danger{color:#ef4444}`;
+    document.head.appendChild(st);
+
+    const menu = document.createElement('div');
+    menu.id = 'moreMenu';
+    const items = [
+      ['📋', 'Звіт (копіювати текст)', () => hid.rep && hid.rep.click()],
+      ['🗂', 'Налаштування підгруп', () => hid.groups && hid.groups.click()],
+      ['⬇', 'Зберегти копію .html', () => hid.save && hid.save.click()],
+      ['📝', 'Копіювати підгрупи (текст)', async () => { await copyText(JSON.stringify(state.groups)); if (typeof showToast === 'function') showToast('Підгрупи скопійовано'); }],
+      ['🗑', 'Очистити нотатку', () => hid.clr && hid.clr.click(), 'danger']
+    ];
+    items.forEach(([ic, tx, fn, cls]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; if (cls) b.className = cls;
+      b.innerHTML = '<span class="mi-ic">' + ic + '</span><span>' + tx + '</span>';
+      b.onclick = () => { menu.style.display = 'none'; fn(); };
+      menu.appendChild(b);
+    });
+    document.body.appendChild(menu);
+    more.onclick = e => {
+      e.stopPropagation();
+      if (menu.style.display === 'block') { menu.style.display = 'none'; return; }
+      const r = more.getBoundingClientRect();
+      menu.style.top = (r.bottom + 6) + 'px';
+      menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+      menu.style.display = 'block';
+    };
+    document.addEventListener('click', e => { if (!menu.contains(e.target)) menu.style.display = 'none'; });
+
+    const h1 = document.querySelector('.brand-titles h1'); if (h1) h1.textContent = 'Мій Рейс';
+    document.title = 'Мій Рейс';
+    const ss = $('saveStatus');
+    if (ss) {
+      const upd = () => {
+        const t = ss.textContent || '';
+        ss.dataset.state = /Збереження/.test(t) ? 'busy' : 'ok';
+        ss.title = t; ss.setAttribute('aria-label', t);
+      };
+      new MutationObserver(upd).observe(ss, { childList: true, characterData: true, subtree: true });
+      upd();
+    }
+  }
+
   /* ---------- Логотип у шапці додатка ---------- */
   function brandIcon() {
     const bi = document.querySelector('.brand-icon');
@@ -1058,6 +1145,7 @@
     brandIcon();
     buildReportUi();
     buildSyncUi();
+    buildToolbar();
     showList();
     scheduleSync(1500);
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
