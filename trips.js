@@ -1165,6 +1165,12 @@
   function schRefresh() { updateSchBadges(); renderSchSummary(); }
   function showSchStrip(kind, date) {
     const old = $('schStrip'); if (old) old.remove();
+    clearTimeout(showSchStrip.t); clearTimeout(showSchStrip.w);
+    if (dnum(date) === null) return;
+    showSchStrip.w = setTimeout(() => showSchStripNow(kind, date), 450);
+  }
+  function showSchStripNow(kind, date) {
+    const old = $('schStrip'); if (old) old.remove();
     clearTimeout(showSchStrip.t);
     const d = dnum(date); if (d === null) return;
     const el = document.createElement('div');
@@ -1225,8 +1231,11 @@
       .sc-total{font-size:12px;color:var(--text-secondary);padding-top:6px}
       .fn-sch{border-top:1px solid var(--border-color);padding-top:8px;font-size:13px;font-weight:700;color:var(--text-secondary)}
       .fn-sch.warn{color:#f59e0b}.fn-sch.bad{color:#ef4444}
-      #schStrip{position:fixed;z-index:95;left:8px;right:8px;top:max(8px,env(safe-area-inset-top));background:var(--bg-card);border:1px solid #f97316;border-radius:12px;padding:10px 34px 10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);color:var(--text-main)}
-      #schStrip .ss-txt{font-size:13px;line-height:1.4}
+      #schStrip{position:fixed;z-index:95;left:8px;right:8px;top:max(8px,env(safe-area-inset-top));background:var(--bg-card);border:2px solid #ef4444;border-radius:14px;padding:12px 36px 12px 14px;box-shadow:0 0 0 3px rgba(239,68,68,.25),0 12px 30px rgba(0,0,0,.55);color:var(--text-main);animation:ssFade .3s ease-out,ssFloat 1.6s ease-in-out .3s infinite}
+      @keyframes ssFade{from{opacity:0}to{opacity:1}}
+      @keyframes ssFloat{0%,100%{transform:translateY(0);box-shadow:0 0 0 3px rgba(239,68,68,.25),0 12px 30px rgba(0,0,0,.55)}50%{transform:translateY(10px);box-shadow:0 0 0 6px rgba(239,68,68,.45),0 18px 34px rgba(0,0,0,.6)}}
+      @media (prefers-reduced-motion:reduce){#schStrip{animation:ssFade .3s ease-out;box-shadow:0 0 0 6px rgba(239,68,68,.45),0 12px 30px rgba(0,0,0,.55)}}
+      #schStrip .ss-txt{font-size:14px;line-height:1.4;font-weight:600}
       #schStrip .ss-act{margin-top:8px}
       #schStrip .ss-ok{background:#f97316;color:#fff;font-weight:700;font-size:13px;padding:7px 14px;border-radius:9px}
       #schStrip .ss-x{position:absolute;right:8px;top:6px;font-size:15px;color:var(--text-muted);padding:4px 6px}`;
