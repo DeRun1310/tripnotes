@@ -330,9 +330,9 @@
   function buildUi() {
     const st = document.createElement('style');
     st.textContent = `
-      #tripsScreen{position:fixed;inset:0;z-index:40;background:var(--bg-page);overflow-y:auto;display:none;padding:12px 12px 48px}
+      #tripsScreen{position:fixed;inset:0;z-index:40;background:var(--bg-page);overflow-y:auto;display:none;padding:0 12px 48px}
       #tripsScreen.open{display:block}
-      .tp-wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+      .tp-wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding-top:12px}
       .tp-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
       .tp-head h1{margin:0;font-size:20px;font-weight:800}
       .tp-tools{display:flex;gap:6px;flex-wrap:wrap}
@@ -354,7 +354,7 @@
       .tp-actions button{font-size:12px;font-weight:600;padding:5px 10px;border-radius:9px;background:var(--bg-pill);color:var(--text-secondary)}
       .tp-actions button.danger{color:#dc2626}
       .tp-empty{text-align:center;color:var(--text-muted);padding:30px 0;font-size:13px}
-      .tp-pin{position:sticky;top:0;z-index:5;display:flex;flex-direction:column;gap:10px;background:var(--bg-page);padding-bottom:6px;box-shadow:0 -16px 0 var(--bg-page)}
+      .tp-pin{position:sticky;top:0;z-index:5;display:flex;flex-direction:column;gap:10px;background:var(--bg-page);padding:10px 0 6px;margin-top:-10px}
       .fn-pin{background:var(--bg-card);border:1px solid var(--accent);border-radius:var(--radius-lg);padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 14px -10px rgba(0,0,0,.6)}
       .fn-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--accent)}
       .fn-top small{font-size:11px;font-weight:600;color:var(--text-muted);text-transform:none;letter-spacing:0;white-space:nowrap}
@@ -1417,8 +1417,11 @@
   }
 
   /* ---------- Версія додатка та оновлення ---------- */
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.1.1';
   const CHANGELOG = [
+    { v: '1.1.1', items: [
+      'Виправлено: верхні кнопки списку рейсів були трохи обрізані'
+    ] },
     { v: '1.1.0', items: [
       'Пошук і сортування рейсів закріплені разом з фінансами',
       'Кнопка «Назад»: з рейсу — до списку рейсів, зі списку — підтвердження виходу',
